@@ -78,8 +78,8 @@ table{font-variant-numeric:tabular-nums;font-feature-settings:"tnum" 1}
 </style>
 <link rel="stylesheet" href="theme.css?v=20261118a"/>
 <script src="theme.js?v=20261118a"></script>
-<script src="time24.js?v=20260924b"></script>
-<script src="nav.js?v=20261118a"></script>
+<script src="time24.js?v=20261124a"></script>
+<script src="nav.js?v=20261124a"></script>
 </head>
 <body>
 <nav>
@@ -112,7 +112,7 @@ table{font-variant-numeric:tabular-nums;font-feature-settings:"tnum" 1}
   <div class="card">
     <div class="toprow">
       <div class="fitem"><label class="lbl">Linje</label><select id="f-line" onchange="loadReport()"></select></div>
-      <div class="fitem"><label class="lbl">Dato</label><input type="date" id="f-date" onchange="loadReport()"></div>
+      <div class="fitem"><label class="lbl">Dato</label><div style="display:flex;gap:5px;align-items:center"><button type="button" class="bg" onclick="stepDate(-1)" title="Forrige dag" style="padding:8px 12px">‹</button><input type="date" id="f-date" onchange="loadReport()" style="width:165px"><button type="button" class="bg" onclick="stepDate(1)" title="Neste dag" style="padding:8px 12px">›</button><button type="button" class="bg" onclick="stepDate(0)" style="padding:8px 12px">I dag</button></div></div>
       <div class="fitem"><label class="lbl">Skift</label>
         <div class="shiftbtns" id="shiftbtns">
           <div class="sbtn" data-s="dag" onclick="setShift('dag')">Dag</div>
@@ -274,6 +274,12 @@ function initForm(){
   setVal('r-signatur', USER?USER.name:'');
 }
 
+/* ‹ › ved datoen: bla en dag om gangen uten å åpne kalenderen. 0 = i dag. */
+function stepDate(n){
+  const el=document.getElementById('f-date'), d=n&&el.value?new Date(el.value+'T12:00:00'):new Date();
+  if(n)d.setDate(d.getDate()+n);
+  el.value=ymd(d);loadReport();
+}
 function setShift(s){curShift=s;document.querySelectorAll('#shiftbtns .sbtn').forEach(b=>b.classList.toggle('on',b.dataset.s===s));refreshChecklist();}
 
 // ── SKIFT-TIDER ──

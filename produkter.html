@@ -66,8 +66,8 @@ tr.pr{cursor:pointer}tr.pr:hover td{background:var(--bg3)}tr.pr.sel td{backgroun
 </style>
 <link rel="stylesheet" href="theme.css?v=20261118a"/>
 <script src="theme.js?v=20261118a"></script>
-<script src="time24.js?v=20260924b"></script>
-<script src="nav.js?v=20261118a"></script>
+<script src="time24.js?v=20261124a"></script>
+<script src="nav.js?v=20261124a"></script>
 </head>
 <body>
 <nav>
@@ -204,7 +204,7 @@ auth.onAuthStateChanged(async user=>{
   USER=snap.exists()?snap.val():null;
   const role=USER&&USER.role;
   document.getElementById('ubadge').textContent=(USER?USER.name:'')+' · '+(role==='master'?'Master':role==='leder'?'Leder':'Operatør');
-  if(role!=='master'&&role!=='leder'){document.getElementById('gate').style.display='block';return;}
+  if(role!=='master'&&role!=='leder'&&!(USER&&USER.prodView===true)){document.getElementById('gate').style.display='block';return;}   // prodView = skiftteknikere, alle linjer
   if(role==='leder'){const mine=(USER.lines||[]).filter(l=>LINES.includes(l));if(mine.length)MY_LINES=mine;}
   document.getElementById('app').style.display='block';
   renderLineChips();

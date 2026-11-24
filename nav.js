@@ -13,7 +13,8 @@
 
      master   → alt
      leder    → Rapporter, Produkter, Skiftrapport, Innstillinger, Brukere, Dashbord-oppsett
-     operatør → Dashbord, Tavle (+ Skiftrapport ved shiftAccess, teknisk skiftrapport ved techAccess)
+     operatør → Dashbord, Tavle (+ Skiftrapport ved shiftAccess, teknisk skiftrapport ved techAccess,
+                Rapporter og Produkter ved prodView — skiftteknikere)
    Ny side: legg den inn i MENU under, ikke i hver HTML-fil. */
 (function(){
   'use strict';
@@ -96,6 +97,25 @@
     ['brukere','Brukere','nav-usr','brukere.html','leder'],['dashbord','Dashbord-oppsett','nav-dash','dashbord.html','leder'],
     ['import','Import','nav-import','import.html','master'],['logg','Logg & data','nav-logg','logg.html','master']];
   window.navModules=MODS.map(function(m){return {key:m[0],label:m[1],min:m[4]};});
+  /* Brukertyper (24.11.2026). Rettighetene (regler og sidenes egen kode) bygger fortsatt på de tre
+     grunnrollene i users/{uid}.role. users/{uid}.type skiller dem fra hverandre i Brukere og i
+     merket øverst til høyre, og styrer forvalgene når en bruker opprettes:
+       skifttekniker     = linjeoperator + prodView (ser all produksjon) + techAccess, uten shiftAccess
+       vedlikeholdsleder = leder; styrer skiftteknikerne i Brukere i stedet for linjeoperatørene
+     Ny type = én linje her. Uten type-felt er typen lik rollen. */
+  var TYPES={linjeoperator:{label:'Linjeoperatør',role:'linjeoperator'},skifttekniker:{label:'Skifttekniker',role:'linjeoperator'},
+    leder:{label:'Leder',role:'leder'},vedlikeholdsleder:{label:'Vedlikeholdsleder',role:'leder'},master:{label:'Master',role:'master'}};
+  window.userTypes=TYPES;
+  window.userTypeOf=function(u){return u&&u.type&&TYPES[u.type]?u.type:((u&&u.role)||'linjeoperator');};
+  window.userLabel=function(u,owner){return owner?'Eier':(TYPES[window.userTypeOf(u)]||{label:'Bruker'}).label;};
+  /* Merket øverst til høyre settes HER for alle sider («Navn · Skifttekniker»), også når siden
+     selv skriver «Operatør» etterpå — derfor observeres feltet. */
+  var LASTP=null;
+  function badge(){
+    var b=document.getElementById('ubadge');if(!b||!LASTP||!LASTP.name)return;
+    var t=LASTP.name+' · '+window.userLabel(LASTP,LASTP.owner);
+    if(b.textContent!==t)b.textContent=t;
+  }
   var HID={}, OWNER=false;
   function hidden(p){return (p&&!p.owner&&p.hide)||{};}
   function applyHide(p){
@@ -122,7 +142,8 @@
   }
   function apply(p){
     var r=p.role, staff=(r==='master'||r==='leder');
-    show('nav-rap',staff);show('nav-prod',staff);show('nav-set',staff);show('nav-usr',staff);
+    var view=staff||p.prodView===true;          // prodView: ser all produksjon uten å være leder
+    show('nav-rap',view);show('nav-prod',view);show('nav-set',staff);show('nav-usr',staff);
     show('nav-import',r==='master');show('nav-logg',r==='master');
     show('nav-skift',staff||p.shiftAccess===true);
     show('nav-tek',staff||p.techAccess===true);
@@ -133,7 +154,8 @@
   }
   function remember(p){
     if(p.owner===undefined)p=Object.assign({},p,{owner:OWNER});else OWNER=!!p.owner;
-    try{localStorage.setItem(KEY,JSON.stringify({role:p.role,shiftAccess:p.shiftAccess===true,techAccess:p.techAccess===true,hide:p.hide||null,owner:!!p.owner}));}catch(e){}
+    try{localStorage.setItem(KEY,JSON.stringify({role:p.role,type:p.type||null,name:p.name||'',prodView:p.prodView===true,shiftAccess:p.shiftAccess===true,techAccess:p.techAccess===true,hide:p.hide||null,owner:!!p.owner}));}catch(e){}
+    LASTP=p;badge();
     apply(p);guard(p,true);
   }
   function forget(){try{localStorage.removeItem(KEY);}catch(e){}}
@@ -142,9 +164,11 @@
   function start(){
     var nav=document.querySelector('nav');if(!nav)return;
     build(nav);
-    try{var p=JSON.parse(localStorage.getItem(KEY)||'null');if(p&&p.role){OWNER=!!p.owner;apply(p);guard(p,false);}}catch(e){}
+    try{var p=JSON.parse(localStorage.getItem(KEY)||'null');if(p&&p.role){OWNER=!!p.owner;LASTP=p;badge();apply(p);guard(p,false);}}catch(e){}
     // Sidenes egen kode kan vise/skjule enkeltlenker etterpå — hold gruppene i takt
     new MutationObserver(syncGroups).observe(nav,{attributes:true,subtree:true,attributeFilter:['style']});
+    var ub=document.getElementById('ubadge');
+    if(ub)new MutationObserver(badge).observe(ub,{childList:true,characterData:true,subtree:true});
     if(window.firebase&&firebase.apps&&firebase.apps.length&&firebase.auth){
       firebase.auth().onAuthStateChanged(function(u){
         if(!u){forget();document.documentElement.style.visibility='';return;}

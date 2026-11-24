@@ -12,6 +12,9 @@
                      men beholder id og en .value som gir/tar «YYYY-MM-DDTHH:MM»,
                      så eksisterende kode virker uendret.
 
+   Klokkevelger (24.11.2026): trykk i feltet gir en tabell med timer og minutter i stedet for
+   at man må skrive — se «Klokkevelger» lenger ned.
+
    Nye felt som lages senere (behandlingsmodalen, linjekortene i Innstillinger)
    fanges av en MutationObserver. Lastes etter theme.js på alle sider. */
 (function(){
@@ -38,7 +41,7 @@
     el.dataset.t24='1';
     var cur=el.value;
     el.type='text';
-    el.inputMode='numeric';
+    el.inputMode=COARSE?'none':'numeric';      // på berøringsskjerm: ikke tastatur oppå klokkevelgeren
     el.placeholder='HH:MM';
     el.maxLength=5;
     el.autocomplete='off';
@@ -49,8 +52,64 @@
       el.classList.toggle('t24-bad',!!raw&&!n);
       if(n!==raw){el.value=n;el.dispatchEvent(new Event('change',{bubbles:true}));}
     });
-    el.addEventListener('keydown',function(ev){if(ev.key==='Enter'){el.blur();}});
+    el.addEventListener('keydown',function(ev){if(ev.key==='Enter'){el.blur();}else if(ev.key==='Escape'){closePk();}});
+    el.addEventListener('focus',function(){openPk(el);});
+    el.addEventListener('click',function(){openPk(el);});
+    el.addEventListener('blur',function(){setTimeout(function(){if(pkFor===el&&document.activeElement!==el)closePk();},150);});
+    el.addEventListener('input',function(){if(pkFor===el)drawPk();});
   }
+
+  /* ── Klokkevelger (24.11.2026) ─────────────────────────────────────────────
+     Trykk i et klokkefelt → en liten tabell med timer (00–23) og minutter (hvert 5.), pluss
+     ± 1 min og «Nå». Skriving virker som før på PC. «change» sendes først når velgeren lukkes,
+     ellers ville sider som tegner seg på nytt ved endring fjerne feltet midt i valget. */
+  var COARSE=!!(window.matchMedia&&window.matchMedia('(pointer:coarse)').matches);
+  var pk=null, pkFor=null, pkStart='';
+  function closePk(){
+    if(!pk)return;
+    var el=pkFor, changed=el&&el.value!==pkStart;
+    pk.remove();pk=null;pkFor=null;
+    if(el&&changed&&document.body.contains(el))el.dispatchEvent(new Event('change',{bubbles:true}));
+  }
+  function cur(){var v=normHM(pkFor.value);return v?{h:+v.slice(0,2),m:+v.slice(3)}:null;}
+  function put(h,m){pkFor.value=pad(h)+':'+pad(m);pkFor.classList.remove('t24-bad');pkFor.dispatchEvent(new Event('input',{bubbles:true}));}
+  function drawPk(){
+    if(!pk)return;
+    var c=cur(), s='<div class="t24-h">Time</div><div class="t24-g">', i;
+    for(i=0;i<24;i++)s+='<button type="button" data-h="'+i+'"'+(c&&c.h===i?' class="on"':'')+'>'+pad(i)+'</button>';
+    s+='</div><div class="t24-h">Minutt</div><div class="t24-g">';
+    for(i=0;i<60;i+=5)s+='<button type="button" data-m="'+i+'"'+(c&&c.m===i?' class="on"':'')+'>'+pad(i)+'</button>';
+    s+='</div><div class="t24-f"><button type="button" data-a="-1">− 1 min</button><button type="button" data-a="1">+ 1 min</button><button type="button" data-a="now">Nå</button><button type="button" data-a="ok" class="t24-ok">Ferdig</button></div>';
+    pk.innerHTML=s;
+  }
+  function placePk(){
+    if(!pk||!pkFor)return;
+    if(window.innerWidth<=600){pk.style.left='';pk.style.top='';return;}        // telefon: fast nederst (CSS)
+    var r=pkFor.getBoundingClientRect(), w=pk.offsetWidth, h=pk.offsetHeight;
+    var left=Math.max(8,Math.min(r.left,document.documentElement.clientWidth-w-8));
+    var top=r.bottom+4;if(top+h>window.innerHeight-8&&r.top-h-4>8)top=r.top-h-4;
+    pk.style.left=(left+window.pageXOffset)+'px';pk.style.top=(top+window.pageYOffset)+'px';
+  }
+  function openPk(el){
+    if(el.disabled||el.readOnly||pkFor===el)return;
+    closePk();
+    pkFor=el;pkStart=el.value;
+    pk=document.createElement('div');pk.className='t24-pk';
+    pk.addEventListener('mousedown',function(ev){ev.preventDefault();});          // behold fokus i feltet
+    pk.addEventListener('click',function(ev){
+      var b=ev.target.closest&&ev.target.closest('button');if(!b||!pkFor)return;
+      var c=cur(), n=new Date(), d=b.dataset;
+      if(d.h!==undefined){put(+d.h,c?c.m:0);drawPk();}
+      else if(d.m!==undefined){put(c?c.h:n.getHours(),+d.m);closePk();}
+      else if(d.a==='now'){put(n.getHours(),n.getMinutes());drawPk();}
+      else if(d.a==='ok'){closePk();}
+      else{var t=((c?c.h*60+c.m:n.getHours()*60+n.getMinutes())+(+d.a)+1440)%1440;put(Math.floor(t/60),t%60);drawPk();}
+    });
+    drawPk();document.body.appendChild(pk);placePk();
+  }
+  document.addEventListener('mousedown',function(ev){if(pk&&!pk.contains(ev.target)&&ev.target!==pkFor)closePk();},true);
+  window.addEventListener('resize',placePk);
+  document.addEventListener('scroll',function(ev){if(pk&&!(ev.target&&pk.contains&&ev.target.nodeType===1&&pk.contains(ev.target)))placePk();},true);
 
   function makeDateTime(el){
     if(el.dataset.t24)return;
@@ -87,7 +146,17 @@
 
   var css=document.createElement('style');
   css.textContent='.t24{font-variant-numeric:tabular-nums}.t24-bad{border-color:#dc2626!important;background:rgba(220,38,38,.08)!important}'
-    +'.t24-pair{display:flex;gap:6px;width:100%}.t24-pair input{min-width:0}';
+    +'.t24-pair{display:flex;gap:6px;width:100%}.t24-pair input{min-width:0}'
+    +'.t24-pk{position:absolute;z-index:1000;background:var(--bg2,#fff);color:var(--text,#18202e);border:1px solid var(--border,#d5d9e0);border-radius:12px;box-shadow:0 8px 30px rgba(0,0,0,.28);padding:10px;width:284px;font-family:inherit}'
+    +'.t24-h{font-size:10px;text-transform:uppercase;letter-spacing:.06em;opacity:.6;margin:2px 2px 4px}'
+    +'.t24-g{display:grid;grid-template-columns:repeat(6,1fr);gap:4px;margin-bottom:8px}'
+    +'.t24-pk button{padding:8px 0;border:1px solid var(--border,#d5d9e0);background:var(--bg3,#f1f3f6);color:inherit;border-radius:7px;font-size:14px;font-family:inherit;cursor:pointer;font-variant-numeric:tabular-nums;width:auto;min-height:0}'
+    +'.t24-pk button:hover{border-color:var(--accent,#e4003a)}'
+    +'.t24-pk button.on{background:var(--accent,#e4003a);border-color:var(--accent,#e4003a);color:#fff;font-weight:700}'
+    +'.t24-f{display:grid;grid-template-columns:1fr 1fr .8fr 1.1fr;gap:4px}.t24-f button{font-size:12px;padding:8px 2px}'
+    +'.t24-f button.t24-ok{background:var(--text,#18202e);color:var(--bg2,#fff);border-color:var(--text,#18202e);font-weight:700}'
+    +'@media(max-width:600px){.t24-pk{position:fixed;left:8px;right:8px;bottom:8px;width:auto}.t24-pk button{padding:12px 0;font-size:16px}.t24-f button{font-size:13px}}'
+    +'@media print{.t24-pk{display:none}}';
   document.head.appendChild(css);
 
   function start(){

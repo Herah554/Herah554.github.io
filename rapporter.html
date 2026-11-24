@@ -105,8 +105,8 @@ table{font-variant-numeric:tabular-nums;font-feature-settings:"tnum" 1}
 </style>
 <link rel="stylesheet" href="theme.css?v=20261118a"/>
 <script src="theme.js?v=20261118a"></script>
-<script src="time24.js?v=20260924b"></script>
-<script src="nav.js?v=20261118a"></script>
+<script src="time24.js?v=20261124a"></script>
+<script src="nav.js?v=20261124a"></script>
 </head>
 <body>
 <nav>
@@ -509,7 +509,7 @@ auth.onAuthStateChanged(async user=>{
   if(!snap.exists()){auth.signOut();location.href='login.html';return;}
   const profile=snap.val();
   document.getElementById('ubadge').textContent=profile.name+' · '+(profile.role==='master'?'Master':profile.role==='leder'?'Leder':'Operatør');
-  if(profile.role==='linjeoperator'){location.href='index.html';return;}
+  if(profile.role==='linjeoperator'&&profile.prodView!==true){location.href='index.html';return;}   // skiftteknikere (prodView) ser all produksjon
   if(profile.role==='master')document.getElementById('nav-logg').style.display='';
 });
 

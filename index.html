@@ -272,8 +272,8 @@ table,#eff-kpi-eff,#eff-kpi-nd,.klbl,.ksub{font-variant-numeric:tabular-nums;fon
 </style>
 <link rel="stylesheet" href="theme.css?v=20261118a"/>
 <script src="theme.js?v=20261118a"></script>
-<script src="time24.js?v=20260924b"></script>
-<script src="nav.js?v=20261118a"></script>
+<script src="time24.js?v=20261124a"></script>
+<script src="nav.js?v=20261124a"></script>
 </head>
 <body>
 <nav>
@@ -434,6 +434,8 @@ table,#eff-kpi-eff,#eff-kpi-nd,.klbl,.ksub{font-variant-numeric:tabular-nums;fon
   <div class="cp on" id="cp-daily"><div class="card"><div class="ct"><div class="ca" style="background:var(--accent)"></div>Nedetid per time i dag</div><div class="cw" style="overflow-x:auto"><div style="min-width:820px;height:100%;position:relative"><canvas id="ch-daily"></canvas></div></div></div></div>
   <div class="cp" id="cp-weekly"><div class="card"><div class="ct"><div class="ca" style="background:var(--accent)"></div>Nedetid per dag denne uken</div><div class="cw"><canvas id="ch-weekly"></canvas></div></div></div>
   <div class="cp" id="cp-causes">
+    <style>.ndper{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-bottom:8px;font-size:12px;color:var(--text3)}.ndper button{font-size:12px;padding:4px 12px;border:1px solid var(--border);background:var(--bg2);border-radius:99px;cursor:pointer;color:var(--text2);font-family:inherit}.ndper button.on{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:600}</style>
+    <div class="ndper" id="nd-per"><span>Periode</span><button type="button" data-ndp="dag">I dag</button><button type="button" data-ndp="uke">Uke</button><button type="button" data-ndp="mnd">Måned</button><button type="button" data-ndp="alt">Alt</button></div>
     <div class="g2">
       <div class="card"><div class="ct"><div class="ca" style="background:var(--amber)"></div>Nedetid per maskin og årsak</div><div class="cw"><canvas id="ch-bar"></canvas></div></div>
       <div class="card"><div class="ct"><div class="ca" style="background:var(--blue)"></div>Fordeling per årsak</div><div class="cw"><canvas id="ch-pie"></canvas></div></div>
@@ -642,6 +644,9 @@ function updateDayNav(){
   if(b)b.style.display=DAY_OFF===0?'none':'';
   if(w)w.classList.toggle('off',DAY_OFF!==0);
 }
+/* Operatørvisning = låst til egne linjer, uten filterlinje. Skiftteknikere har grunnrollen
+   linjeoperator, men prodView:true — de skal se all produksjon som en leder (bare lesing). */
+function isOpView(){return !!(myProfile&&myProfile.role==='linjeoperator'&&myProfile.prodView!==true);}
 function isToday(ts){return new Date(ts).toDateString()===viewNow().toDateString();}
 function isWTD(ts){const d=new Date(ts),n=viewNow(),s=new Date(n);s.setDate(n.getDate()-((n.getDay()+6)%7));s.setHours(0,0,0,0);return d>=s;}
 function isMTD(ts){const d=new Date(ts),n=viewNow();return d.getMonth()===n.getMonth()&&d.getFullYear()===n.getFullYear();}
@@ -721,7 +726,7 @@ auth.onAuthStateChanged(async user=>{
     }
     if(role==='master'||role==='leder'||myProfile.shiftAccess===true)document.getElementById('nav-skift').style.display='';
     // Linjeoperatør: show banner, hide filter, lock to their lines
-    if(role==='linjeoperator'){
+    if(isOpView()){
       document.getElementById('fbar').style.display='none';
       document.getElementById('filter-sec-h').style.display='none';
       document.getElementById('nav-set').style.display='none';
@@ -782,7 +787,7 @@ function handleSettings(snap){
   applyDashboard(CUR_DASH);
   onLine();renderAll();
   // Fill the operator's "Velg produkt" dropdown from the product database
-  if(myProfile&&myProfile.role==='linjeoperator'&&filterLine&&filterLine!=='Alle'){
+  if(isOpView()&&filterLine&&filterLine!=='Alle'){
     updateProductSelector(filterLine);
   }
 }
@@ -1197,7 +1202,7 @@ function downtimeForDates(line,dateObjs){
 function renderLineStatusPanel(){
   const card=document.getElementById('line-status-card'), wrap=document.getElementById('lstat');
   if(!card||!wrap)return;
-  const isOp=myProfile&&myProfile.role==='linjeoperator';
+  const isOp=isOpView();
   if(isOp||filterLine!=='Alle'){card.style.display='none';return;}
   card.style.display='';
   wrap.innerHTML=(LINES_ALL||[]).map(l=>{
@@ -1208,7 +1213,7 @@ function renderLineStatusPanel(){
   }).join('');
 }
 function updateOpStatus(){
-  if(!(myProfile&&myProfile.role==='linjeoperator'))return;
+  if(!isOpView())return;
   const txt=document.getElementById('prod-running-txt'); if(!txt)return;
   const dot=document.querySelector('#op-banner .prod-dot');
   const pill=document.querySelector('#op-banner .prod-status');
@@ -1561,7 +1566,19 @@ function renderOEE(fil){
 }
 
 // ── ND CHARTS ──
+/* Periode for «Nedetid per maskin og årsak» og «Fordeling per årsak» (24.11.2026). Før telte de
+   ALLE hendelser som noen gang er registrert. Standard er måneden; regnet fra dagen man har
+   bladd til (viewNow), og aldri forbi den. */
+let ND_PER='mnd';
+function ndIn(ts){
+  const end=new Date(viewNow());end.setHours(23,59,59,999);
+  if(ts>end.getTime())return false;
+  return ND_PER==='dag'?isToday(ts):ND_PER==='uke'?isWTD(ts):ND_PER==='mnd'?isMTD(ts):true;
+}
+document.addEventListener('click',ev=>{const b=ev.target.closest&&ev.target.closest('[data-ndp]');if(!b)return;ND_PER=b.dataset.ndp;renderAll();});
 function renderCharts(fil){
+  document.querySelectorAll('#nd-per [data-ndp]').forEach(b=>b.classList.toggle('on',b.dataset.ndp===ND_PER));
+  const ndF=fil.filter(e=>ndIn(e.ts));
   const RED='#dc2626',AMBER='#d97706',BLUE='#2563eb',GREEN='#16a34a',PURPLE='#7c3aed',TEAL='#0d9488';
   const PAL=[AMBER,RED,BLUE,GREEN,PURPLE,TEAL];const GRID='rgba(0,0,0,0.05)';
   const n=viewNow();
@@ -1574,10 +1591,10 @@ function renderCharts(fil){
   for(let i=0;i<7;i++){const d=new Date(sw);d.setDate(sw.getDate()+i);d.setHours(12,0,0,0);wL.push(days[i]+' '+pad(d.getDate())+'.'+pad(d.getMonth()+1));wD.push(downtimeForDates(cLine,[d]));}
   // Group by machine for bar chart
   const machMap={};
-  fil.forEach(e=>{const k=(e.machine||'Ukjent');machMap[k]=(machMap[k]||0)+e.duration;});
+  ndF.forEach(e=>{const k=(e.machine||'Ukjent');machMap[k]=(machMap[k]||0)+e.duration;});
   const machEntries=Object.entries(machMap).sort((a,b)=>b[1]-a[1]).slice(0,8);
   // Cause distribution for pie
-  const pm={};fil.forEach(e=>pm[e.cause]=(pm[e.cause]||0)+1);
+  const pm={};ndF.forEach(e=>pm[e.cause]=(pm[e.cause]||0)+1);
   const pe=Object.entries(pm).sort((a,b)=>b[1]-a[1]).slice(0,6);
 
   function mu(id,type,data,opts){
@@ -1794,7 +1811,7 @@ function updateProductSelector(line){
 
 // Refresh counter every 10 seconds
 setInterval(()=>{
-  if(myProfile&&myProfile.role==='linjeoperator'&&filterLine!=='Alle'){
+  if(isOpView()&&filterLine!=='Alle'){
     updateProductCounter();
   }
 },10000);
@@ -2224,7 +2241,7 @@ function checkHourlyPrompt(){
   if(!shift){banner.classList.remove('on');return;}
   const ALL=['Løp 1','Løp 2','Løp 3','Rollo','Koba','Glacier','Krokan'];
   let lines;
-  if(myProfile.role==='linjeoperator')lines=myProfile.lines||[];
+  if(isOpView())lines=myProfile.lines||[];
   else lines=(filterLine&&filterLine!=='Alle')?[filterLine]:ALL;
   const tmpls=SETTINGS.checklistTemplates||{}, todayK=dateKeyOf(now), missing=[];
   lines.forEach(line=>{
@@ -2246,7 +2263,7 @@ const HANDLE_SEEN=new Set();
 function updateUnhandledBanner(){
   const unhandled=getUnhandled();
   // Filter by line if linjeoperator
-  const isOp=myProfile?.role==='linjeoperator';
+  const isOp=isOpView();
   const fil=isOp?unhandled.filter(e=>myProfile.lines?.includes(e.line)):unhandled;
   const banner=document.getElementById('unhandled-banner');
   const cnt=document.getElementById('ub-count');
@@ -2272,7 +2289,7 @@ function updateUnhandledBanner(){
 
 function openHandleModal(){
   const unhandled=getUnhandled();
-  const isOp=myProfile?.role==='linjeoperator';
+  const isOp=isOpView();
   const fil=isOp?unhandled.filter(e=>myProfile.lines?.includes(e.line)):unhandled;
   const list=document.getElementById('handle-list');
   const sub=document.getElementById('handle-sub');
@@ -2796,7 +2813,7 @@ function openDreqModal(eventId){
   const sel=document.getElementById('dr-line');
   sel.innerHTML='';
   let lines=LINES_ALL.slice();
-  if(myProfile&&myProfile.role==='linjeoperator')lines=(myProfile.lines||[]).slice();
+  if(isOpView())lines=(myProfile.lines||[]).slice();
   else{const o=document.createElement('option');o.value='Alle';o.textContent='Alle linjer';sel.appendChild(o);}
   lines.forEach(function(l){
     const o=document.createElement('option');o.value=l;o.textContent=l;sel.appendChild(o);

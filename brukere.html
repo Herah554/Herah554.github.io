@@ -47,6 +47,9 @@ input:focus,select:focus{border-color:var(--accent)}
 .rb-l{background:#eff6ff;color:var(--blue);border:1px solid #bfdbfe}
 .rb-o{background:#f0fdf4;color:var(--green);border:1px solid #bbf7d0}
 .rb-e{background:var(--text);color:var(--bg2);border:1px solid var(--text)}
+.rb-t{background:rgba(124,58,237,.1);color:var(--purple,#7c3aed);border:1px solid rgba(124,58,237,.35)}
+.ugh{grid-column:1/-1;font-size:10px;font-weight:600;text-transform:uppercase;letter-spacing:.08em;color:var(--text3);font-family:var(--mono);margin:.7rem 0 -.25rem}
+.ugh:first-child{margin-top:0}
 .uacc{font-size:11px;color:var(--text3);margin-top:5px;line-height:1.5}
 .ubody{font-size:12px;color:var(--text2);margin-bottom:.65rem;line-height:1.6}
 .lchips{display:flex;flex-wrap:wrap;gap:3px;margin-top:3px}
@@ -76,8 +79,8 @@ input:focus,select:focus{border-color:var(--accent)}
 </style>
 <link rel="stylesheet" href="theme.css?v=20261118a"/>
 <script src="theme.js?v=20261118a"></script>
-<script src="time24.js?v=20260924b"></script>
-<script src="nav.js?v=20261118a"></script>
+<script src="time24.js?v=20261124a"></script>
+<script src="nav.js?v=20261124a"></script>
 </head>
 <body>
 <nav>
@@ -108,9 +111,11 @@ input:focus,select:focus{border-color:var(--accent)}
       <div class="fr"><label>E-post</label><input type="email" id="n-email" placeholder="ola@diplom-is.no" autocomplete="off"/></div>
       <div class="fr"><label>Passord (vises mens du skriver)</label><input type="text" id="n-pass" placeholder="Minst 8 tegn" autocomplete="off" autocapitalize="off" spellcheck="false"/></div>
       <div class="fr"><label>Rolle</label>
-        <select id="n-role" onchange="toggleSec('n-role','n-lsec')">
+        <select id="n-role" onchange="typeChanged('n')">
           <option value="linjeoperator">Linjeoperatør</option>
-          <option value="leder">Leder</option>
+          <option value="skifttekniker">Skifttekniker</option>
+          <option value="leder">Leder (produksjon)</option>
+          <option value="vedlikeholdsleder">Vedlikeholdsleder</option>
           <option value="master">Master</option>
         </select>
       </div>
@@ -119,6 +124,7 @@ input:focus,select:focus{border-color:var(--accent)}
       <label id="n-lsec-lbl">Linjetilgang</label>
       <div class="lchecks" id="n-lchecks"></div>
     </div>
+    <div class="fr" id="n-tnote" style="display:none;font-size:12px;color:var(--text2);line-height:1.5;background:var(--bg3);border-radius:var(--r);padding:8px 10px">Skiftteknikere ser all produksjon — dashbord, Rapporter og Produkter for alle linjer — og fører teknisk skiftrapport. De kommer ikke inn i produksjonens skiftrapporter.</div>
     <div class="fr"><label style="display:flex;align-items:center;gap:8px;cursor:pointer"><input type="checkbox" id="n-shift" style="width:auto;margin:0">Skiftrapport-tilgang (kan levere/se skiftrapporter)</label></div>
     <div class="fr"><label style="display:flex;align-items:center;gap:8px;cursor:pointer"><input type="checkbox" id="n-board" style="width:auto;margin:0">Tavle-tilgang (kan redigere tavlene og hake av tiltak — master og leder har det alltid)</label></div>
     <div class="fr"><label style="display:flex;align-items:center;gap:8px;cursor:pointer"><input type="checkbox" id="n-tech" style="width:auto;margin:0">Teknisk skiftrapport (kan føre og lese teknisk skiftrapport — master og leder har det alltid)</label></div>
@@ -141,13 +147,16 @@ input:focus,select:focus{border-color:var(--accent)}
     <div class="fr"><label>Navn</label><input type="text" id="e-name"/></div>
     <div class="fr"><label>E-post</label><input type="email" id="e-email" disabled style="opacity:.4"/></div>
     <div class="fr"><label>Rolle</label>
-      <select id="e-role" onchange="toggleSec('e-role','e-lsec')">
-        <option value="linjeoperator">Linjeoperatør</option>
-        <option value="leder">Leder</option>
-        <option value="master">Master</option>
-      </select>
+      <select id="e-role" onchange="typeChanged('e')">
+          <option value="linjeoperator">Linjeoperatør</option>
+          <option value="skifttekniker">Skifttekniker</option>
+          <option value="leder">Leder (produksjon)</option>
+          <option value="vedlikeholdsleder">Vedlikeholdsleder</option>
+          <option value="master">Master</option>
+        </select>
     </div>
     <div id="e-lsec" class="fr"><label id="e-lsec-lbl">Linjetilgang</label><div class="lchecks" id="e-lchecks"></div></div>
+    <div class="fr" id="e-tnote" style="display:none;font-size:12px;color:var(--text2);line-height:1.5;background:var(--bg3);border-radius:var(--r);padding:8px 10px">Skiftteknikere ser all produksjon — dashbord, Rapporter og Produkter for alle linjer — og fører teknisk skiftrapport. De kommer ikke inn i produksjonens skiftrapporter.</div>
     <div class="fr"><label style="display:flex;align-items:center;gap:8px;cursor:pointer"><input type="checkbox" id="e-shift" style="width:auto;margin:0">Skiftrapport-tilgang</label></div>
     <div class="fr"><label style="display:flex;align-items:center;gap:8px;cursor:pointer"><input type="checkbox" id="e-board" style="width:auto;margin:0">Tavle-tilgang</label></div>
     <div class="fr"><label style="display:flex;align-items:center;gap:8px;cursor:pointer"><input type="checkbox" id="e-tech" style="width:auto;margin:0">Teknisk skiftrapport</label></div>
@@ -233,10 +242,23 @@ function claimOwner(){
   db.ref('system/owner').set(myUid).then(()=>showToast('Du er nå eier')).catch(()=>showToast('Kunne ikke lagre — publiser de nye reglene i Firebase først',true));
 }
 function allowedLines(){return MY_ROLE==='master'?LINES:MY_LINES;}
+/* Brukertyper (definert i nav.js): role er grunnrollen reglene bruker, type skiller dem ut. */
+const TYPES=window.userTypes||{linjeoperator:{label:'Linjeoperatør',role:'linjeoperator'},skifttekniker:{label:'Skifttekniker',role:'linjeoperator'},leder:{label:'Leder',role:'leder'},vedlikeholdsleder:{label:'Vedlikeholdsleder',role:'leder'},master:{label:'Master',role:'master'}};
+function typeOf(u){return u&&u.type&&TYPES[u.type]?u.type:((u&&u.role)||'linjeoperator');}
+function baseRole(t){return (TYPES[t]||{}).role||'linjeoperator';}
+let MY_TYPE='master';
+/* Hvilken type en leder kan opprette: vedlikeholdsleder → skiftteknikere, ellers linjeoperatører */
+function lederMakes(){return MY_TYPE==='vedlikeholdsleder'?'skifttekniker':'linjeoperator';}
+function typeChanged(p){
+  if(document.getElementById(p+'-role').value==='skifttekniker'){document.getElementById(p+'-tech').checked=true;document.getElementById(p+'-shift').checked=false;}
+  toggleSec(p+'-role',p+'-lsec');
+}
 function onMyLines(u){
   if(MY_ROLE==='master')return true;
   if(u.uid===myUid)return true;
   if(u.role!=='linjeoperator')return false;
+  if(MY_TYPE==='vedlikeholdsleder')return typeOf(u)==='skifttekniker';
+  if(typeOf(u)==='skifttekniker')return false;        // teknikerne hører til vedlikeholdslederen
   return (u.lines||[]).some(l=>MY_LINES.includes(l));
 }
 
@@ -254,14 +276,15 @@ function buildChecks(cid,sel){
 function getChecked(cid){return LINES.filter(l=>{const el=document.getElementById('lc-'+cid+'-'+l.replace(/\s/g,'-'));return el&&el.checked;});}
 /* Både operatør og leder knyttes til linjer — leder får ansvar for dem, operatør får tilgang. */
 function toggleSec(rid,sid){
-  const role=document.getElementById(rid).value;
+  const type=document.getElementById(rid).value, role=baseRole(type);
   const sec=document.getElementById(sid);
-  if(sec)sec.style.display=role==='master'?'none':'block';
+  if(sec)sec.style.display=(role==='master'||type==='skifttekniker')?'none':'block';      // tekniker = alle linjer
+  const tn=document.getElementById(rid.charAt(0)+'-tnote');if(tn)tn.style.display=type==='skifttekniker'?'block':'none';
   // sidelisten følger rollen; det som alt er haket bort, beholdes
   const mid=rid==='n-role'?'n-mods':'e-mods';
   buildMods(mid,role,document.getElementById(mid).children.length?(getHide(mid)||{}):(rid==='e-role'?EDIT_HIDE:{}));
   const lbl=document.getElementById(sid+'-lbl');
-  if(lbl)lbl.textContent=role==='leder'?'Linjer lederen har ansvar for (styrer hva lederen ser i Innstillinger, Skiftrapport og Brukere)':'Linjetilgang (velg hvilke linjer operatøren har tilgang til)';
+  if(lbl)lbl.textContent=type==='vedlikeholdsleder'?'Linjer vedlikeholdslederen følger (styrer hva hen ser i Innstillinger og Skiftrapport). I Brukere styrer hen skiftteknikerne.':role==='leder'?'Linjer lederen har ansvar for (styrer hva lederen ser i Innstillinger, Skiftrapport og Brukere)':'Linjetilgang (velg hvilke linjer operatøren har tilgang til)';
 }
 
 // Render all users from snapshot
@@ -280,20 +303,31 @@ function renderUsers(snap){
     if((u.name||u.email)&&onMyLines(u)) users.push(u);
   });
   if(!users.length){grid.innerHTML='<div style="color:var(--text3);font-size:13px">Ingen brukere funnet.</div>';return;}
-  const ord={master:0,leder:1,linjeoperator:2};
-  users.sort((a,b)=>(ord[a.role]??3)-(ord[b.role]??3)||(a.name||'').localeCompare(b.name||'','no'));
+  const GROUPS=[['eier','Eier'],['master','Mastere'],['leder','Ledere — produksjon'],['vedlikeholdsleder','Vedlikeholdsledere'],['skifttekniker','Skiftteknikere'],['linjeoperator','Linjeoperatører']];
+  const grp=u=>u.uid===OWNER_UID?'eier':typeOf(u);
+  const gi=u=>{const i=GROUPS.findIndex(g=>g[0]===grp(u));return i<0?99:i;};
+  users.sort((a,b)=>gi(a)-gi(b)||(a.name||'').localeCompare(b.name||'','no'));
+  let lastG=null;
   users.forEach((u,i)=>{
+    if(grp(u)!==lastG){
+      lastG=grp(u);
+      const h=document.createElement('div');h.className='ugh';
+      h.textContent=(GROUPS.find(g=>g[0]===lastG)||['','Andre'])[1]+(lastG==='eier'?'':' ('+users.filter(x=>grp(x)===lastG).length+')');
+      grid.appendChild(h);
+    }
+    const t=typeOf(u);
     const init=(u.name||'?').split(' ').map(w=>w[0]).join('').toUpperCase().slice(0,2);
     const color=COLORS[i%COLORS.length];
     const isOwn=u.uid===OWNER_UID;
-    const rl=isOwn?'Eier':u.role==='master'?'Master':u.role==='leder'?'Leder':'Linjeoperatør';
-    const rc=isOwn?'rb-e':u.role==='master'?'rb-m':u.role==='leder'?'rb-l':'rb-o';
+    const rl=isOwn?'Eier':(TYPES[t]||{label:'Bruker'}).label;
+    const rc=isOwn?'rb-e':u.role==='master'?'rb-m':u.role==='leder'?'rb-l':t==='skifttekniker'?'rb-t':'rb-o';
     const lhtml=(u.lines?.length)?'<div class="lchips">'+u.lines.map(l=>'<span class="lchip">'+esc(l)+'</span>').join('')+'</div>':'';
     const lv=isOwn?3:typeof u.caseLevel==='number'?u.caseLevel:defLevel(u);
     const hid=isOwn?[]:MODS.filter(m=>(u.hide||{})[m.key]).map(m=>m.label);
     const acc='<div class="uacc">Innsyn i saker: <b>'+LEVELN[lv]+'</b>'+(typeof u.caseLevel==='number'||isOwn?'':' (standard)')+(hid.length?'<br>Skjulte sider: '+esc(hid.join(', ')):'')+'</div>';
-    const body=u.role==='linjeoperator'?'Linjer:'+lhtml
-      :u.role==='leder'?(u.lines?.length?'Leder for:'+lhtml:'Leder — alle linjer (ingen linjer valgt)')
+    const body=t==='skifttekniker'?'Ser all produksjon · fører teknisk skiftrapport'
+      :u.role==='linjeoperator'?'Linjer:'+lhtml
+      :u.role==='leder'?(u.lines?.length?(t==='vedlikeholdsleder'?'Vedlikeholdsleder for:':'Leder for:')+lhtml:(t==='vedlikeholdsleder'?'Vedlikeholdsleder':'Leder')+' — alle linjer (ingen linjer valgt)')
       :'Full tilgang til hele systemet';
     const isSelf=(u.uid===myUid);
     const card=document.createElement('div');card.className='ucard';
@@ -319,21 +353,23 @@ auth.onAuthStateChanged(async user=>{
   const me=snap.val();
   if(me.role!=='master'&&me.role!=='leder'){location.href='index.html';return;}
   myUid=user.uid;
-  MY_ROLE=me.role;
+  MY_ROLE=me.role;MY_TYPE=typeOf(me);
   MY_LINES=(me.lines||[]).filter(l=>LINES.includes(l));
   if(!MY_LINES.length)MY_LINES=LINES.slice();
   MY_LEVEL=typeof me.caseLevel==='number'?me.caseLevel:defLevel(me);
   document.getElementById('ubadge').textContent=me.name+' · '+(me.role==='master'?'Master':'Leder · '+MY_LINES.join(', '));
   if(me.role==='master')document.getElementById('nav-logg').style.display='';
   if(me.role==='leder'){
-    // Leder kan bare lage og redigere linjeoperatører på sine egne linjer
+    // Leder lager og redigerer linjeoperatører på egne linjer; vedlikeholdsleder skiftteknikere
+    const only=lederMakes();
     ['n-role','e-role'].forEach(id=>{
       const sel=document.getElementById(id);
-      Array.from(sel.options).forEach(op=>{if(op.value!=='linjeoperator')op.remove();});
-      sel.value='linjeoperator';sel.disabled=true;
+      Array.from(sel.options).forEach(op=>{if(op.value!==only)op.remove();});
+      sel.value=only;sel.disabled=true;
     });
+    if(only==='skifttekniker'){document.getElementById('n-tech').checked=true;}
     const h=document.querySelector('main h2');
-    if(h)h.textContent='Opprett ny operatør på '+MY_LINES.join(', ');
+    if(h)h.textContent=only==='skifttekniker'?'Opprett ny skifttekniker':'Opprett ny operatør på '+MY_LINES.join(', ');
   }
   buildChecks('n-lchecks',[]);
   buildLevel('n-level',null);
@@ -406,8 +442,8 @@ async function createUser(){
   const name=document.getElementById('n-name').value.trim();
   const email=document.getElementById('n-email').value.trim();
   const pass=document.getElementById('n-pass').value;
-  const role=MY_ROLE==='leder'?'linjeoperator':document.getElementById('n-role').value;
-  const lines=role==='master'?[]:getChecked('n-lchecks');
+  const type=MY_ROLE==='leder'?lederMakes():document.getElementById('n-role').value, role=baseRole(type);
+  const lines=role==='master'?[]:type==='skifttekniker'?LINES.slice():getChecked('n-lchecks');
   const shiftAccess=document.getElementById('n-shift').checked;
   const boardAccess=document.getElementById('n-board').checked;
   const techAccess=document.getElementById('n-tech').checked;
@@ -424,6 +460,8 @@ async function createUser(){
   if(btn.disabled)return;                       // dobbeltklikk ga «E-posten er allerede i bruk» over en vellykket opprettelse
   btn.disabled=true;btn.textContent='Oppretter …';
   const rec={name,email,role,lines,shiftAccess,boardAccess,techAccess,dashboardId,createdAt:Date.now()};
+  if(type!==role)rec.type=type;
+  if(type==='skifttekniker'){rec.prodView=true;rec.techAccess=true;rec.shiftAccess=false;}
   if(MY_ROLE==='master'){const lv=document.getElementById('n-level').value, hide=getHide('n-mods');if(lv!=='')rec.caseLevel=+lv;if(hide)rec.hide=hide;}
   let sec=null;
   try{
@@ -444,10 +482,11 @@ async function createUser(){
       throw cErr('profile',(e&&(e.code||e.message))||'');
     }
     if(!(await db.ref('users/'+uid).once('value')).exists())throw cErr('profile','profilen ble ikke funnet etter lagring');
-    buildLevel('n-level',null);buildMods('n-mods',document.getElementById('n-role').value,{});
+    buildLevel('n-level',null);buildMods('n-mods',baseRole(document.getElementById('n-role').value),{});
     document.getElementById('n-name').value='';document.getElementById('n-email').value='';document.getElementById('n-pass').value='';document.getElementById('n-shift').checked=false;document.getElementById('n-tech').checked=false;document.getElementById('n-board').checked=false;
     showMsg('cok','✓ '+(adopted?'Fullførte brukeren «'+name+'» — innloggingen fantes fra før, men manglet profil.':'Bruker «'+name+'» er opprettet.')+' Logg inn med '+email+' og passordet du satte.');
     showToast('Bruker opprettet');
+    typeChanged('n');                              // sett forvalgene for valgt type tilbake etter at skjemaet ble tømt
   }catch(e){
     const m={'auth/weak-password':'For svakt passord.','auth/invalid-email':'Ugyldig e-postadresse.',
       'auth/network-request-failed':'Fikk ikke kontakt med Firebase. Sjekk nettet og prøv igjen — ingenting er lagret.',
@@ -470,7 +509,7 @@ function openEdit(uid){
     const u=snap.val();
     document.getElementById('e-name').value=u.name||'';
     document.getElementById('e-email').value=u.email||'';
-    document.getElementById('e-role').value=u.role||'linjeoperator';
+    document.getElementById('e-role').value=typeOf(u);
     buildChecks('e-lchecks',u.lines||[]);
     document.getElementById('e-shift').checked=u.shiftAccess===true;
     document.getElementById('e-board').checked=u.boardAccess===true;
@@ -499,8 +538,8 @@ function sendPwReset(){
 async function saveEdit(){
   if(!editUid)return;
   const name=document.getElementById('e-name').value.trim();
-  const role=MY_ROLE==='leder'?'linjeoperator':document.getElementById('e-role').value;
-  const lines=role==='master'?[]:getChecked('e-lchecks');
+  const type=MY_ROLE==='leder'?lederMakes():document.getElementById('e-role').value, role=baseRole(type);
+  const lines=role==='master'?[]:type==='skifttekniker'?LINES.slice():getChecked('e-lchecks');
   const shiftAccess=document.getElementById('e-shift').checked;
   const boardAccess=document.getElementById('e-board').checked;
   const techAccess=document.getElementById('e-tech').checked;
@@ -508,7 +547,8 @@ async function saveEdit(){
 
   if(!name){showToast('Skriv inn navn',true);return;}
   if(role!=='master'&&!lines.length){showToast('Velg minst én linje',true);return;}
-  const upd={name,role,lines,shiftAccess,boardAccess,techAccess,dashboardId};
+  const upd={name,role,lines,shiftAccess,boardAccess,techAccess,dashboardId,type:type!==role?type:null,prodView:type==='skifttekniker'?true:null};
+  if(type==='skifttekniker'){upd.techAccess=true;upd.shiftAccess=false;}
   if(MY_ROLE==='master'){const lv=document.getElementById('e-level').value;upd.caseLevel=lv===''?null:+lv;upd.hide=getHide('e-mods');}
   try{await db.ref('users/'+editUid).update(upd);}
   catch(e){showToast('Kunne ikke lagre — du har ikke tilgang til å endre denne brukeren',true);return;}

@@ -23,7 +23,9 @@ events.e3={line:"Glacier",machine:"",cause:"",duration:12,ts:t0.getTime()+360000
 events.e4={line:"Løp 1",machine:"Fyller",cause:"Vask",duration:45,ts:t0.getTime()-2*D};
 const shift={s1:{name:"Dag",start:"06:00",end:"14:00",bemanning:4,color:"#0d9488"}};
 const DATA={
-  users:{u1:{name:"David Solbakken",email:"david@example.com",role:"master",dashboardId:"std"},u2:{name:"Operatør Ola",email:"ola@example.com",role:"linjeoperator",lines:["Glacier"]},u3:{name:"Lise Leder",email:"lise@example.com",role:"leder",lines:["Glacier"],hide:{rapporter:true}},u5:{name:"Mona Master",email:"mona@example.com",role:"master",hide:{import:true,logg:true},caseLevel:1}},
+  users:{u1:{name:"David Solbakken",email:"david@example.com",role:"master",dashboardId:"std"},u2:{name:"Operatør Ola",email:"ola@example.com",role:"linjeoperator",lines:["Glacier"]},u3:{name:"Lise Leder",email:"lise@example.com",role:"leder",lines:["Glacier"],hide:{rapporter:true}},u5:{name:"Mona Master",email:"mona@example.com",role:"master",hide:{import:true,logg:true},caseLevel:1},
+    u6:{name:"Tor Tekniker",email:"tor@example.com",role:"linjeoperator",type:"skifttekniker",prodView:true,techAccess:true,lines:["Løp 1","Løp 2","Løp 3","Rollo","Koba","Glacier","Krokan"]},
+    u7:{name:"Vera Vedlikehold",email:"vera@example.com",role:"leder",type:"vedlikeholdsleder"}},
   settings:{globalGoal:3000,oeeGoal:60,defaultDayHours:8,resetTime:"06:00",lineGoals:{Glacier:500},oeeGoals:{Glacier:60},
     plannedStops:["Vask"],generalCauses:["Annet"],machines:{Glacier:["GMW","MLPH"],"Løp_1":["Fyller"]},causes:{Glacier__GMW:["Mekanisk feil"],Glacier__MLPH:["Elektrisk feil"]},
     products:{Glacier:[{name:"Krone-is Jordbær",artNr:"11001",teknKapasitet:6000,stkPerDpack:80,eskerPerDpack:1}]}},

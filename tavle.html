@@ -110,8 +110,8 @@ td.ln{font-weight:700;white-space:nowrap}
 </style>
 <link rel="stylesheet" href="theme.css?v=20261118a"/>
 <script src="theme.js?v=20261118a"></script>
-<script src="time24.js?v=20260924b"></script>
-<script src="nav.js?v=20261118a"></script>
+<script src="time24.js?v=20261124a"></script>
+<script src="nav.js?v=20261124a"></script>
 </head>
 <body>
 <nav>
@@ -685,7 +685,8 @@ function techCard(line){
 }
 
 /* ── MÅLTALL-tabellen (brukes av hoved og teknisk) ──
-   To visninger (VIS): 'tall' = mål, faktisk og %, 'pct' = bare % av mål. Begge har linje og AO-nr. */
+   To visninger (VIS): 'tall' = AO-nr, mål, faktisk, % og kommentar; 'pct' = bare linje, % produsert,
+   svinn og % for uka (24.11.2026: uten AO-nr og kommentar). */
 function maaltallHTML(day,lines,withComment){
   const sel=day, sk=dateKeyOf(day), wkk=weekKey(day), pct=VIS==='pct';
   const hms=((BD.day||{})[sk]||{}).hms||{};
@@ -693,7 +694,7 @@ function maaltallHTML(day,lines,withComment){
   const pctCell=(f,m)=>{if(f==null||!m)return '<td class="num sub">—</td>';const p=Math.round(f/m*100);return '<td class="num '+clsVs(f,m)+'"'+(pct?' title="'+fmtVal(f)+' av '+fmtVal(m)+'"':'')+'><b'+(pct?' class="pct"':'')+'>'+p+' %</b></td>';};
   const dayLbl=OFF===-1?'I går':OFF===0?'I dag':fmtDM(sel);
   let h=pct
-    ?'<table><thead><tr><th></th><th>AO</th><th class="grp">'+dayLbl+'</th>'+(withComment?'<th>Kommentar</th>':'')+'<th class="grp" style="background:var(--text3)">Svinn</th><th class="grp">Uke '+isoWeek(sel)+'</th></tr></thead><tbody>'
+    ?'<table><thead><tr><th></th><th class="grp">'+dayLbl+'</th><th class="grp" style="background:var(--text3)">Svinn</th><th class="grp">Uke '+isoWeek(sel)+'</th></tr></thead><tbody>'
     :'<table><thead><tr><th></th><th></th><th class="grp" colspan="'+(withComment?4:3)+'">'+dayLbl+'</th><th class="grp" style="background:var(--text3)">Svinn</th><th class="grp" colspan="3">Uke '+isoWeek(sel)+'</th></tr>'
      +'<tr><th></th><th>AO</th><th>Mål</th><th>Faktisk</th><th>%</th>'+(withComment?'<th>Kommentar</th>':'')+'<th>%</th><th>Mål</th><th>Faktisk</th><th>%</th></tr></thead><tbody>';
   // HMS-reg
@@ -706,7 +707,7 @@ function maaltallHTML(day,lines,withComment){
   const hWF=nm(hmsW.faktisk)!=null?nm(hmsW.faktisk):hmsWFaktAuto, hWM=nm(hmsW.maal)!=null?nm(hmsW.maal):hmsWMaalAuto;
   const hmsKom=withComment?'<td>'+cell('board/day/'+sk+'/hms/kommentar',hms.kommentar,{ph:''})+'</td>':'';
   h+=pct
-    ?'<tr><td class="ln"><span class="lbl">HMS-reg</span></td><td></td>'+pctCell(hF,hM)+hmsKom+'<td></td>'+pctCell(hWF,hWM)+'</tr>'
+    ?'<tr><td class="ln"><span class="lbl">HMS-reg</span></td>'+pctCell(hF,hM)+'<td></td>'+pctCell(hWF,hWM)+'</tr>'
     :'<tr><td class="ln"><span class="lbl">HMS-reg</span></td><td></td><td>'+cell('board/day/'+sk+'/hms/maal',hms.maal!=null?hms.maal:fmtVal(hmsMaalAuto),{num:true,auto:hms.maal==null&&hmsMaalAuto!=null,ph:'mål',single:true})+'</td><td>'+cell('board/day/'+sk+'/hms/faktisk',hms.faktisk!=null?hms.faktisk:fmtVal(hmsFaktAuto),{num:true,auto:hms.faktisk==null&&hmsFaktAuto!=null,ph:'—',single:true})+'</td>'+pctCell(hF,hM)
       +hmsKom+'<td></td>'
       +'<td>'+cell('board/week/'+wkk+'/hms/maal',hmsW.maal!=null?hmsW.maal:fmtVal(hmsWMaalAuto),{num:true,auto:hmsW.maal==null&&hmsWMaalAuto!=null,ph:'mål',single:true})+'</td><td>'+cell('board/week/'+wkk+'/hms/faktisk',hmsW.faktisk!=null?hmsW.faktisk:fmtVal(hmsWFaktAuto),{num:true,auto:hmsW.faktisk==null&&hmsWFaktAuto!=null,ph:'—',single:true})+'</td>'+pctCell(hWF,hWM)+'</tr>';
@@ -716,9 +717,9 @@ function maaltallHTML(day,lines,withComment){
     const kom=withComment?'<td>'+cell('board/day/'+sk+'/'+k+'/kommentar',v.kommentar,{ph:''})+'</td>':'';
     const svinn='<td>'+cell('board/day/'+sk+'/'+k+'/svinn',v.svinn,{num:true,ph:'%',single:true})+'</td>';
     h+='<tr><td class="ln"><span class="lbl">'+esc(line)+'</span>'+(v.oee!=null?'<div class="sub">OEE '+v.oee.toFixed(0)+' %</div>':'')+'</td>'
-      +'<td>'+cell('board/day/'+sk+'/'+k+'/ao',ao.v,{auto:ao.auto,ph:'AO',single:true,cls:'ao'})+'</td>'
+      +(pct?'':'<td>'+cell('board/day/'+sk+'/'+k+'/ao',ao.v,{auto:ao.auto,ph:'AO',single:true,cls:'ao'})+'</td>')
       +(pct
-        ?pctCell(v.faktisk,v.maal)+kom+svinn+pctCell(w.faktisk,w.maal)
+        ?pctCell(v.faktisk,v.maal)+svinn+pctCell(w.faktisk,w.maal)
         :'<td>'+cell('board/day/'+sk+'/'+k+'/maal',fmtVal(v.maal),{num:true,auto:v.maalIsAuto,ovr:!v.maalIsAuto&&bdNum(sk,line,'maal')!=null,ph:'—',single:true})+'</td>'
          +'<td>'+cell('board/day/'+sk+'/'+k+'/faktisk',fmtVal(v.faktisk),{num:true,auto:v.faktIsAuto,ovr:!v.faktIsAuto&&bdNum(sk,line,'faktisk')!=null,ph:AUTO_LINES.includes(line)?'—':'skriv inn',single:true,cls:fc})+'</td>'
          +pctCell(v.faktisk,v.maal)+kom+svinn
@@ -727,7 +728,7 @@ function maaltallHTML(day,lines,withComment){
       +'</tr>';
   });
   h+='</tbody></table><div class="sub" style="margin-top:6px">'+(pct
-    ?'Viser bare prosent av mål — hold over et tall for å se faktisk og mål, eller velg «Mål / produsert» øverst for å se og skrive inn tallene. AO-nr hentes fra dagens skiftrapport (merket <i>auto</i>) eller skrives inn.'
+    ?'Viser bare prosent produsert av mål, svinn og uka — hold over et tall for å se faktisk og mål. Velg «Mål / produsert» øverst for tall, AO-nr og kommentar.'
     :'Mål hentes fra importert plan, faktisk fra tellingen på Glacier, AO-nr fra dagens skiftrapport (merket <i>auto</i>). Klikk i et felt for å skrive inn eller overstyre; tøm feltet for å gå tilbake til automatisk. Uke-faktisk summerer dagene. HMS-reg summerer linjetavlene automatisk, eller skrives inn her. Tallene er de samme på alle tavler — notater og tiltak er per tavle.')+'</div>';
   return h;
 }
@@ -823,7 +824,7 @@ function renderBoard(day){
         ?'<div class="kpi" style="border-top-color:'+pcol+'" title="'+fmtVal(v.faktisk)+' av '+fmtVal(v.maal)+'"><div class="kl">'+dl.charAt(0).toUpperCase()+dl.slice(1)+'</div><div class="kv '+clsVs(v.faktisk,v.maal)+'">'+(pct!=null?pct+' %':'—')+'</div><div class="ks">'+esc(planProducts(line,sk).join(', '))+'</div></div>'
         :'<div class="kpi" style="border-top-color:var(--blue)"><div class="kl">Mål '+dl+'</div><div class="kv">'+cell('board/day/'+sk+'/'+k+'/maal',fmtVal(v.maal),{num:true,auto:v.maalIsAuto,ph:'—',single:true})+'</div><div class="ks">'+(planProducts(line,sk).join(', ')||'plan fra importen')+'</div></div>'
          +'<div class="kpi" style="border-top-color:'+pcol+'"><div class="kl">Faktisk</div><div class="kv">'+cell('board/day/'+sk+'/'+k+'/faktisk',fmtVal(v.faktisk),{num:true,auto:v.faktIsAuto,ph:'skriv inn',single:true})+'</div><div class="ks">'+(pct!=null?'<b class="'+clsVs(v.faktisk,v.maal)+'">'+pct+' % av mål</b>':'')+'</div></div>')
-      +'<div class="kpi" style="border-top-color:var(--teal)"><div class="kl">AO-nr</div><div class="kv" style="font-size:24px">'+cell('board/day/'+sk+'/'+k+'/ao',ao.v,{auto:ao.auto,ph:'—',single:true,cls:'ao'})+'</div><div class="ks">'+(ao.auto?'fra skiftrapporten':'skrives inn')+'</div></div>'
+      +(VIS==='pct'?'':'<div class="kpi" style="border-top-color:var(--teal)"><div class="kl">AO-nr</div><div class="kv" style="font-size:24px">'+cell('board/day/'+sk+'/'+k+'/ao',ao.v,{auto:ao.auto,ph:'—',single:true,cls:'ao'})+'</div><div class="ks">'+(ao.auto?'fra skiftrapporten':'skrives inn')+'</div></div>')
       +(isMes?'<div class="kpi" style="border-top-color:'+(v.oee==null?'var(--border)':v.oee>=goal?'var(--green)':'var(--red)')+'"><div class="kl">OEE</div><div class="kv">'+(v.oee!=null?v.oee.toFixed(0)+' %':'—')+'</div><div class="ks">mål '+goal+' %</div></div>':'')
       +(isMes?'<div class="kpi" style="border-top-color:var(--red)"><div class="kl">Nedetid</div><div class="kv">'+fmtD(down)+'</div><div class="ks">'+ev.length+' stopp'+(ev[0]?' · største '+fmtD(ev[0].duration)+' '+esc(ev[0].cause||''):'')+'</div></div>':'')
       +hmsKpi(line,sk,w.wk)
