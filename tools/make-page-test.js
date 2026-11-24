@@ -43,6 +43,11 @@ const stub=`<script>
 (function(){
   function get(path){const p=path.replace(/^\\/+|\\/+$/g,'');if(!p)return DATA;const parts=p.split('/');let cur=DATA[parts[0]];for(let i=1;i<parts.length&&cur!=null;i++)cur=cur[parts[i]];return cur===undefined?null:cur;}
   function setp(path,val){const parts=path.replace(/^\\/+|\\/+$/g,'').split('/');let cur=DATA;for(let i=0;i<parts.length-1;i++){cur[parts[i]]=cur[parts[i]]||{};cur=cur[parts[i]];}if(val===null||val===undefined)delete cur[parts[parts.length-1]];else cur[parts[parts.length-1]]=val;}
+  function denied(p){return !!(window.__deny&&window.__deny.test(p.replace(/^\\/+/,'')));}
+  function perm(){const e=new Error('PERMISSION_DENIED: Permission denied');e.code='PERMISSION_DENIED';return e;}
+  window.__auth={};
+  function aerr(code){const e=new Error('Firebase: Error ('+code+').');e.code=code;return e;}
+  function mkUser(email){const a=window.__auth[email];return {uid:a.uid,email,delete(){delete window.__auth[email];return Promise.resolve();}};}
   const subs=[];function fire(){subs.forEach(x=>x.cb(snap(x.path,get(x.path))));}
   function snap(path,val){return {key:path.split('/').pop(),ref:{toString(){return path;}},val:()=>val,exists:()=>val!=null,numChildren:()=>val&&typeof val==='object'?Object.keys(val).length:0,child(k){return snap(path+'/'+k,val&&val[k]!==undefined?val[k]:null);},forEach(cb){if(val&&typeof val==='object')Object.keys(val).forEach(k=>cb(snap(path+'/'+k,val[k])));}};}
   function ref(path){path=path||'';const r={
@@ -50,8 +55,8 @@ const stub=`<script>
     on(ev,cb){if(ev!=='value')return cb;subs.push({path,cb});setTimeout(()=>cb(snap(path,get(path))),10);return cb;},off(){},
     once(){return Promise.resolve(snap(path,get(path)));},
     get(){return Promise.resolve(snap(path,get(path)));},
-    set(v){setp(path,v);setTimeout(fire,5);return Promise.resolve();},
-    update(u){Object.keys(u).forEach(k=>setp(path+'/'+k,u[k]));setTimeout(fire,5);return Promise.resolve();},
+    set(v){if(denied(path))return Promise.reject(perm());setp(path,v);setTimeout(fire,5);return Promise.resolve();},
+    update(u){if(Object.keys(u).some(k=>denied(path+'/'+k)))return Promise.reject(perm());Object.keys(u).forEach(k=>setp(path+'/'+k,u[k]));setTimeout(fire,5);return Promise.resolve();},
     remove(){setp(path,null);setTimeout(fire,5);return Promise.resolve();},
     transaction(fn){const v=fn(get(path));setp(path,v);setTimeout(fire,5);return Promise.resolve({committed:true,snapshot:snap(path,v)});},
     push(v){const k='p'+Math.random().toString(36).slice(2,8);const c=ref(path+'/'+k);c.key=k;if(v!==undefined){setp(path+'/'+k,v);setTimeout(fire,5);}c.then=(f)=>Promise.resolve(c).then(f);c.catch=()=>c;return c;},
@@ -64,7 +69,9 @@ const stub=`<script>
   const AS=new URLSearchParams(location.search).get('as')||'u1';
   const user={uid:AS,email:'david@example.com',getIdToken(){return Promise.resolve('x');}};
   const dbf=function(){return {ref,goOffline(){},goOnline(){}};};dbf.ServerValue={TIMESTAMP:Date.now()};
-  const authf=function(){return {currentUser:user,onAuthStateChanged(cb){setTimeout(()=>cb(user),20);},signOut(){return Promise.resolve();},sendPasswordResetEmail(){return Promise.resolve();}};};
+  const authf=function(){return {currentUser:user,onAuthStateChanged(cb){setTimeout(()=>cb(user),20);},signOut(){return Promise.resolve();},sendPasswordResetEmail(){return Promise.resolve();},
+    createUserWithEmailAndPassword(email,pw){if(window.__auth[email])return Promise.reject(aerr('auth/email-already-in-use'));window.__auth[email]={uid:'n'+Math.random().toString(36).slice(2,8),pw};return Promise.resolve({user:mkUser(email)});},
+    signInWithEmailAndPassword(email,pw){const a=window.__auth[email];if(!a||a.pw!==pw)return Promise.reject(aerr('auth/invalid-credential'));return Promise.resolve({user:mkUser(email)});}};};
   window.firebase={apps:[1],initializeApp(){return {delete(){return Promise.resolve();},auth:authf,database:dbf};},app(){return {};},database:dbf,auth:authf};
   window.__errors=[];window.addEventListener('error',e=>window.__errors.push(e.message+' @'+e.lineno));
   window.addEventListener('unhandledrejection',e=>window.__errors.push('promise: '+(e.reason&&e.reason.message||e.reason)));

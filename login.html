@@ -45,6 +45,7 @@ input:focus{border-color:var(--accent);box-shadow:0 0 0 3px rgba(230,51,41,.08)}
     <input type="password" id="pass" placeholder="Passord" onkeydown="if(event.key==='Enter')login()"/>
   </div>
   <button class="btn" onclick="login()" id="login-btn">Logg inn</button>
+  <div style="text-align:center;margin-top:12px"><a href="#" onclick="forgot();return false" style="font-size:12.5px;color:inherit;opacity:.75">Glemt passord?</a></div>
 </div>
 
 <script>
@@ -72,6 +73,13 @@ firebase.auth().onAuthStateChanged(async user => {
   }
 });
 
+/* Firebase sender lenken; passord lagres aldri hos oss. Samme svar enten e-posten finnes eller ikke. */
+async function forgot(){
+  const email=document.getElementById('email').value.trim(), err=document.getElementById('err');
+  if(!email){err.textContent='Skriv e-postadressen din i feltet over først, og trykk «Glemt passord?» igjen.';err.style.display='block';return;}
+  try{await firebase.auth().sendPasswordResetEmail(email);}catch(e){if(e.code==='auth/invalid-email'){err.textContent='Ugyldig e-postadresse.';err.style.display='block';return;}}
+  err.textContent='Hvis '+email+' er registrert, er det sendt en lenke for å velge nytt passord. Sjekk også søppelpost.';err.style.display='block';
+}
 async function login(){
   const email = document.getElementById('email').value.trim();
   const pass  = document.getElementById('pass').value;
@@ -85,7 +93,7 @@ async function login(){
     const snap = await firebase.database().ref('users/'+cred.user.uid).once('value');
     if(!snap.exists()){
       await firebase.auth().signOut();
-      err.textContent='Brukerprofil ikke funnet. Kontakt administrator.';
+      err.textContent='E-post og passord er riktig, men brukeren din er ikke ferdig opprettet (profilen mangler). Be lederen din opprette deg på nytt under Brukere med samme e-post og passord — da fullføres den.';
       err.style.display='block';
       btn.textContent='Logg inn'; btn.disabled=false;
       return;

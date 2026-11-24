@@ -102,10 +102,11 @@ input:focus,select:focus{border-color:var(--accent)}
     <div class="ct"><div class="ca" style="background:var(--accent)"></div>Ny bruker</div>
     <div class="msg msg-e" id="cerr"></div>
     <div class="msg msg-ok" id="cok"></div>
+    <button type="button" class="ebtn" id="c-reset" style="display:none;margin-bottom:.6rem;flex:none;padding:7px 12px"></button>
     <div class="fg">
       <div class="fr"><label>Navn</label><input type="text" id="n-name" placeholder="Ola Nordmann"/></div>
-      <div class="fr"><label>E-post</label><input type="email" id="n-email" placeholder="ola@diplom-is.no"/></div>
-      <div class="fr"><label>Passord</label><input type="password" id="n-pass" placeholder="Minst 8 tegn"/></div>
+      <div class="fr"><label>E-post</label><input type="email" id="n-email" placeholder="ola@diplom-is.no" autocomplete="off"/></div>
+      <div class="fr"><label>Passord (vises mens du skriver)</label><input type="text" id="n-pass" placeholder="Minst 8 tegn" autocomplete="off" autocapitalize="off" spellcheck="false"/></div>
       <div class="fr"><label>Rolle</label>
         <select id="n-role" onchange="toggleSec('n-role','n-lsec')">
           <option value="linjeoperator">Linjeoperatør</option>
@@ -126,7 +127,8 @@ input:focus,select:focus{border-color:var(--accent)}
       <div class="fr"><label>Innsyn i saker (rotårsaksanalyser)</label><select id="n-level"></select></div>
       <div class="fr"><label>Sider brukeren kan se (hak bort for å skjule)</label><div class="lchecks" id="n-mods"></div></div>
     </div>
-    <button class="btn" onclick="createUser()">Opprett bruker</button>
+    <div style="font-size:11px;color:var(--text3);margin:-2px 0 10px;line-height:1.5">Passordet vises i klartekst her, så du ser at det blir riktig — en skrivefeil gir en bruker som ikke kommer inn. Brukeren kan bytte det selv med «Glemt passord?» på innloggingssiden.</div>
+    <button class="btn" id="c-btn" onclick="createUser()">Opprett bruker</button>
   </div>
 
   <h2>Eksisterende brukere</h2>
@@ -392,6 +394,14 @@ const dashSettingsRef=db.ref('settings/dashboards');
 dashSettingsRef.off('value',handleDashSettings);
 dashSettingsRef.on('value',handleDashSettings);
 
+/* Opprett bruker = to steg: innlogging i Firebase Auth (gjøres i en egen, midlertidig app så
+   vi ikke logger ut den som oppretter) og profil i users/{uid}. Uten profilen slipper ingen inn
+   («Brukerprofil ikke funnet»).
+   24.11.2026: stoppet steg 2 (regel avviste, nettet falt ut), ble innloggingen stående igjen uten
+   profil — brukeren kom ikke inn, og e-posten kunne heller ikke opprettes på nytt («allerede i
+   bruk»). Nå: (1) avvises profilen, slettes innloggingen igjen, (2) finnes innloggingen fra før
+   uten profil, fullføres den når passordet stemmer, (3) profilen leses tilbake før vi sier OK. */
+function cErr(code,extra){const e=new Error(extra||code);e.code=code;return e;}
 async function createUser(){
   const name=document.getElementById('n-name').value.trim();
   const email=document.getElementById('n-email').value.trim();
@@ -402,26 +412,55 @@ async function createUser(){
   const boardAccess=document.getElementById('n-board').checked;
   const techAccess=document.getElementById('n-tech').checked;
   const dashboardId=document.getElementById('n-dash').value||'std';
+  const rbtn=document.getElementById('c-reset'), btn=document.getElementById('c-btn');
   document.getElementById('cerr').style.display='none';
   document.getElementById('cok').style.display='none';
+  rbtn.style.display='none';
   if(!name||!email||!pass){showMsg('cerr','Fyll inn alle feltene.');return;}
   if(pass.length<8){showMsg('cerr','Passordet må være minst 8 tegn.');return;}
+  if(pass!==pass.trim()){showMsg('cerr','Passordet starter eller slutter med et mellomrom. Fjern det og prøv igjen.');return;}
   if(role==='linjeoperator'&&!lines.length){showMsg('cerr','Velg minst én linje for linjeoperatør.');return;}
   if(role==='leder'&&!lines.length){showMsg('cerr','Velg minst én linje lederen skal ha ansvar for.');return;}
+  if(btn.disabled)return;                       // dobbeltklikk ga «E-posten er allerede i bruk» over en vellykket opprettelse
+  btn.disabled=true;btn.textContent='Oppretter …';
+  const rec={name,email,role,lines,shiftAccess,boardAccess,techAccess,dashboardId,createdAt:Date.now()};
+  if(MY_ROLE==='master'){const lv=document.getElementById('n-level').value, hide=getHide('n-mods');if(lv!=='')rec.caseLevel=+lv;if(hide)rec.hide=hide;}
+  let sec=null;
   try{
-    const sec=firebase.initializeApp(FB,'tmp-'+Date.now());
-    const cred=await sec.auth().createUserWithEmailAndPassword(email,pass);
-    await sec.auth().signOut();await sec.delete();
-    const rec={name,email,role,lines,shiftAccess,boardAccess,techAccess,dashboardId,createdAt:Date.now()};
-    if(MY_ROLE==='master'){const lv=document.getElementById('n-level').value, hide=getHide('n-mods');if(lv!=='')rec.caseLevel=+lv;if(hide)rec.hide=hide;}
-    await db.ref('users/'+cred.user.uid).set(rec);
+    sec=firebase.initializeApp(FB,'tmp-'+Date.now());
+    let cred, adopted=false;
+    try{cred=await sec.auth().createUserWithEmailAndPassword(email,pass);}
+    catch(e){
+      if(e.code!=='auth/email-already-in-use')throw e;
+      // Innloggingen finnes. Er det en halvferdig bruker (ingen profil), fullfører vi den.
+      try{cred=await sec.auth().signInWithEmailAndPassword(email,pass);}catch(e2){throw cErr('orphan-pass');}
+      if((await db.ref('users/'+cred.user.uid).once('value')).exists())throw cErr('exists');
+      adopted=true;
+    }
+    const uid=cred.user.uid;
+    try{await db.ref('users/'+uid).set(rec);}
+    catch(e){
+      if(!adopted){try{await cred.user.delete();}catch(_){}}          // ikke la en ubrukelig innlogging stå igjen
+      throw cErr('profile',(e&&(e.code||e.message))||'');
+    }
+    if(!(await db.ref('users/'+uid).once('value')).exists())throw cErr('profile','profilen ble ikke funnet etter lagring');
     buildLevel('n-level',null);buildMods('n-mods',document.getElementById('n-role').value,{});
     document.getElementById('n-name').value='';document.getElementById('n-email').value='';document.getElementById('n-pass').value='';document.getElementById('n-shift').checked=false;document.getElementById('n-tech').checked=false;document.getElementById('n-board').checked=false;
-    showMsg('cok','✓ Bruker "'+name+'" er opprettet.');
+    showMsg('cok','✓ '+(adopted?'Fullførte brukeren «'+name+'» — innloggingen fantes fra før, men manglet profil.':'Bruker «'+name+'» er opprettet.')+' Logg inn med '+email+' og passordet du satte.');
     showToast('Bruker opprettet');
   }catch(e){
-    const m={'auth/email-already-in-use':'E-posten er allerede i bruk.','auth/weak-password':'For svakt passord.','auth/invalid-email':'Ugyldig e-postadresse.'};
-    showMsg('cerr',m[e.code]||e.message);
+    const m={'auth/weak-password':'For svakt passord.','auth/invalid-email':'Ugyldig e-postadresse.',
+      'auth/network-request-failed':'Fikk ikke kontakt med Firebase. Sjekk nettet og prøv igjen — ingenting er lagret.',
+      'auth/too-many-requests':'For mange forsøk på kort tid. Vent noen minutter og prøv igjen.',
+      'auth/operation-not-allowed':'Innlogging med e-post og passord er skrudd av i Firebase (Authentication → Sign-in method).',
+      'exists':'Det finnes allerede en bruker med denne e-posten. Bruk «Rediger» i lista under.',
+      'orphan-pass':'E-posten finnes allerede som innlogging, men passordet du skrev er ikke det kontoen har. Send en tilbakestillingslenke (knappen under), la brukeren velge nytt passord, og opprett brukeren på nytt med DET passordet — da fullføres den.',
+      'profile':'Brukeren ble IKKE opprettet: databasen avviste profilen'+(role==='master'&&OWNER_UID&&!IS_OWNER?' — bare eieren kan opprette mastere.':'. Sjekk at reglene i Firebase er publisert og at du har tilgang til å opprette denne typen bruker.')+' Innloggingen er fjernet igjen, så ingenting står halvferdig.'+(e.message&&e.message!=='profile'?' ('+e.message+')':'')};
+    showMsg('cerr',m[e.code]||('Kunne ikke opprette brukeren: '+(e.message||e.code||'ukjent feil')));
+    if(e.code==='orphan-pass'){rbtn.textContent='🔑 Send tilbakestillingslenke til '+email;rbtn.style.display='';rbtn.onclick=()=>auth.sendPasswordResetEmail(email).then(()=>showToast('Lenke sendt til '+email)).catch(x=>showToast('Sending feilet: '+(x.code||x.message),true));}
+  }finally{
+    if(sec){try{await sec.auth().signOut();}catch(_){}try{await sec.delete();}catch(_){}}
+    btn.disabled=false;btn.textContent='Opprett bruker';
   }
 }
 
