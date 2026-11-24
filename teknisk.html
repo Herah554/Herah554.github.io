@@ -331,8 +331,9 @@ function renderRap(){
       :'<span class="sub">Ikke ført ennå'+(Date.now()>sp[1]?' — skiftet er over':'')+'.</span><button type="button" class="bg" data-act="none" style="padding:4px 10px;font-size:12px">Ingenting å melde på dette skiftet</button>');
   const ls=lines().slice();es.forEach(e=>{if(e.line&&!ls.includes(e.line))ls.push(e.line);});
   document.getElementById('rap').innerHTML=ls.map(line=>{
-    const l=es.filter(e=>e.line===line);
-    return '<div class="blk"><div class="ln">'+esc(line)+(l.filter(filled).length?'<span class="n">'+l.filter(filled).length+' post'+(l.filter(filled).length===1?'':'er')+'</span>':'')+'</div><div class="rows">'+l.map(e=>rowHTML(line,e)).join('')+rowHTML(line,null)+'</div></div>';
+    /* Den tomme raden står øverst og nyeste post rett under: det man skriver blir stående der det ble skrevet. */
+    const l=es.filter(e=>e.line===line).reverse();
+    return '<div class="blk"><div class="ln">'+esc(line)+(l.filter(filled).length?'<span class="n">'+l.filter(filled).length+' post'+(l.filter(filled).length===1?'':'er')+'</span>':'')+'</div><div class="rows">'+rowHTML(line,null)+l.map(e=>rowHTML(line,e)).join('')+'</div></div>';
   }).join('');
   document.querySelectorAll('#rap textarea').forEach(grow);
 }
