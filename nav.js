@@ -70,6 +70,14 @@
     var st=document.createElement('style');st.textContent=CSS;document.head.appendChild(st);
     var old=nav.querySelectorAll(':scope > a.nl');old.forEach(function(a){a.remove();});
     var ml=nav.querySelector('.ml');
+    /* Logoen er lenke til hovedsiden (dashbordet) på alle sider */
+    var logo=nav.querySelector('.logo');
+    if(logo){
+      logo.style.cursor='pointer';logo.title='Til dashbordet';logo.setAttribute('role','link');logo.tabIndex=0;
+      var home=function(){location.href='index.html';};
+      logo.addEventListener('click',home);
+      logo.addEventListener('keydown',function(ev){if(ev.key==='Enter')home();});
+    }
     var bg=document.createElement('button');bg.type='button';bg.className='nav-burger';bg.setAttribute('aria-label','Meny');bg.textContent='☰';
     bg.addEventListener('click',function(ev){ev.stopPropagation();nav.classList.toggle('open');bg.textContent=nav.classList.contains('open')?'✕':'☰';});
     nav.insertBefore(bg,ml||null);

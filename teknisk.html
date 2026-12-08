@@ -56,9 +56,10 @@ input:focus,select:focus,textarea:focus{border-color:var(--accent)}
 .rows{padding:4px 8px 4px 0}
 .r{padding:4px 0 4px 6px;border-bottom:1px dashed var(--border)}
 .r:last-child{border-bottom:none}
-.r input,.r textarea{padding:7px 8px;font-size:13.5px;background:var(--bg2)}
+.r input,.r textarea,.r select{padding:7px 8px;font-size:13.5px;background:var(--bg2)}
+.r select{height:36px;cursor:pointer}.r select.tom{color:var(--text3)}
 .r textarea{resize:none;overflow:hidden;min-height:36px;line-height:1.4}
-.r.new input,.r.new textarea{background:var(--bg3);border-style:dashed}
+.r.new input,.r.new textarea,.r.new select{background:var(--bg3);border-style:dashed}
 .r.oppf{box-shadow:inset 3px 0 0 var(--amber)}
 .r.fulgt{box-shadow:inset 3px 0 0 var(--green)}
 .stb{display:flex;gap:4px}
@@ -107,7 +108,8 @@ table.lg tr.helg td{background:rgba(128,128,128,.06)}
   .r>.ini{grid-column:1;grid-row:4;text-align:left;padding:4px 2px}
   .r>.x{grid-column:2;grid-row:4;text-align:right}
   .stb button{padding:11px 6px;font-size:13px}
-  .r input,.r textarea{font-size:16px}          /* under 16 px zoomer iPhone inn når feltet får fokus */
+  .r input,.r textarea,.r select{font-size:16px}
+  .r select{height:44px}          /* under 16 px zoomer iPhone inn når feltet får fokus */
   .daterow input{width:150px}
   .fu{grid-template-columns:1fr}
 }
@@ -116,7 +118,7 @@ table.lg tr.helg td{background:rgba(128,128,128,.06)}
   body{background:#fff;font-size:12px}.page{padding:0;max-width:none}
   .card{box-shadow:none;border:none;padding:0}
   .phead{display:block;font-size:16px;font-weight:700;padding:0 0 8px}
-  .r input,.r textarea{border:none;background:none;padding:2px 4px}
+  .r input,.r textarea,.r select{border:none;background:none;padding:2px 4px;-webkit-appearance:none;appearance:none;height:auto;color:#000}
   .stb button{display:none}.stb button.on{display:block;border:none;background:none!important;color:#000!important;text-align:left;padding:2px 4px}
   .blk{break-inside:avoid}
 }
@@ -124,7 +126,7 @@ table.lg tr.helg td{background:rgba(128,128,128,.06)}
 <link rel="stylesheet" href="theme.css?v=20261118a"/>
 <script src="theme.js?v=20261118a"></script>
 <script src="time24.js?v=20261124a"></script>
-<script src="nav.js?v=20261124a"></script>
+<script src="nav.js?v=20261208a"></script>
 </head>
 <body>
 <nav>
@@ -212,6 +214,20 @@ function who(x){return (x&&(x.byName||x.initials))||'';}
 function canWrite(){return !!(USER&&(USER.role==='master'||USER.role==='leder'||USER.techAccess===true));}
 function isStaff(){return !!(USER&&(USER.role==='master'||USER.role==='leder'));}
 function lines(){const l=SETTINGS.techLines;return Array.isArray(l)&&l.length?l.filter(Boolean):DEF_LINES;}
+const lk=s=>String(s).replace(/[\s\/]/g,'_');
+/* Maskinene på linja, fra Innstillinger (settings/machines/{lk}). Linjer uten liste (Diverse, REX,
+   Pallerommet …) får fritekst som før. */
+function machinesFor(line){const m=(SETTINGS.machines||{})[lk(line)];return (Array.isArray(m)?m:(m&&typeof m==='object'?Object.values(m):[])).filter(x=>typeof x==='string'&&x.trim());}
+/* Området: nedtrekksliste med linjas maskiner + «Annet – skriv selv». En verdi som ikke står i
+   lista (eldre poster, fritekst) beholdes som eget valg, så ingenting forsvinner. */
+function areaHTML(line,val){
+  const ms=machinesFor(line);val=val||'';
+  if(!ms.length)return '<input data-f="area" value="'+esc(val)+'" placeholder="Området" aria-label="Området">';
+  return '<select data-f="area" aria-label="Området / maskin"'+(val?'':' class="tom"')+'><option value="">Velg maskin …</option>'
+    +ms.map(m=>'<option value="'+esc(m)+'"'+(m===val?' selected':'')+'>'+esc(m)+'</option>').join('')
+    +(val&&!ms.includes(val)?'<option value="'+esc(val)+'" selected>'+esc(val)+'</option>':'')
+    +'<option value="__annet">Annet – skriv selv …</option></select>';
+}
 function shiftDef(){return SETTINGS.shiftTimes||{dag:{start:'06:00',end:'14:00'},kveld:{start:'14:00',end:'22:00'},natt:{start:'22:00',end:'06:00'}};}
 function tmin(t){const p=String(t||'').split(':');return (parseInt(p[0])||0)*60+(parseInt(p[1])||0);}
 /* Start og slutt for et skift i absolutt tid; slutt før start = over midnatt */
@@ -264,7 +280,7 @@ function ensureRange(){
   repRef.on('value',onRep,()=>{});
 }
 let _t=null,_dirty=false;
-function typing(){const a=document.activeElement;return !!(a&&/INPUT|TEXTAREA/.test(a.tagName)&&document.getElementById('rap').contains(a));}
+function typing(){const a=document.activeElement;return !!(a&&/INPUT|TEXTAREA|SELECT/.test(a.tagName)&&document.getElementById('rap').contains(a));}
 function sched(){if(_t)return;_t=setTimeout(()=>{_t=null;if(typing()){_dirty=true;return;}render();},150);}
 document.addEventListener('focusout',()=>{if(_dirty)setTimeout(()=>{if(!typing()){_dirty=false;render();}},150);});
 
@@ -306,7 +322,7 @@ function rowHTML(line,e){
   const isNew=!e, st=e&&e.status||'';e=e||{};
   const cls='r'+(isNew?' new':'')+(st==='oppf'?(e.done?' fulgt':' oppf'):'');
   return '<div class="'+cls+'" data-row data-line="'+esc(line)+'"'+(isNew?'':' data-id="'+esc(e.id)+'"')+'>'
-    +'<input data-f="area" value="'+esc(e.area||'')+'" placeholder="Området" aria-label="Området">'
+    +areaHTML(line,e.area)
     +'<textarea data-f="text" rows="1" placeholder="'+(isNew?'Skriv hva som er gjort …':'Beskrivelse')+'" aria-label="Beskrivelse">'+esc(e.text||'')+'</textarea>'
     +'<input data-f="ao" value="'+esc(e.ao||'')+'" placeholder="AO-nr" aria-label="AO-nummer">'
     +'<div class="stb'+(!isNew&&!st&&filled(e)?' mangler':'')+'"><button type="button" data-st="oppf"'+(st==='oppf'?' class="on"':'')+'>Trenger oppfølging</button><button type="button" data-st="ok"'+(st==='ok'?' class="on"':'')+'>Trenger ikke</button></div>'
@@ -448,6 +464,13 @@ document.addEventListener('change',ev=>{
   const el=ev.target;
   if(el.dataset&&el.dataset.ts){const u={};u[el.dataset.ts]=el.checked;db.ref('settings/techShifts').update(u).catch(fail);return;}
   if(el.dataset&&el.dataset.tstart!==undefined){db.ref('settings/techStart').set(el.value||null).catch(fail);return;}
+  if(el.tagName==='SELECT'&&el.dataset.f==='area'){
+    if(el.value==='__annet'){          // bytt til fritekst for denne raden
+      const inp=document.createElement('input');inp.dataset.f='area';inp.placeholder='Skriv området';inp.setAttribute('aria-label','Området');
+      el.replaceWith(inp);inp.focus();return;
+    }
+    el.classList.toggle('tom',!el.value);
+  }
   if(el.dataset&&el.dataset.f)commit(el);
 });
 document.addEventListener('input',ev=>{

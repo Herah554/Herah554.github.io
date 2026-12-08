@@ -273,7 +273,7 @@ table,#eff-kpi-eff,#eff-kpi-nd,.klbl,.ksub{font-variant-numeric:tabular-nums;fon
 <link rel="stylesheet" href="theme.css?v=20261118a"/>
 <script src="theme.js?v=20261118a"></script>
 <script src="time24.js?v=20261124a"></script>
-<script src="nav.js?v=20261124a"></script>
+<script src="nav.js?v=20261208a"></script>
 </head>
 <body>
 <nav>
@@ -877,6 +877,26 @@ db.ref('shiftReports').on('value',snap=>{ SHIFT_REPORTS=snap.val()||{}; checkHou
 let PLAN_DATA={};
 db.ref('plan/production').on('value',snap=>{ PLAN_DATA=snap.val()||{}; renderPlanVsActual(); });
 
+// ── TALL FRA TAVLA ──
+// Mål og faktisk som skrives inn (eller overstyres) på tavla ligger i board/day/{dato}/{lk}.
+// Dashbordet leste dem aldri, så tavla og dashbordet viste ulike tall. Nå gjelder samme regel
+// som på tavla: innskrevet tall vinner over telling/plan, tomt felt gir telling/plan tilbake.
+// Bare et vindu lastes (som shiftPlan), ellers ville noden vokse uten grense i minnet.
+let BOARD_DAY={};
+const _bdNow=new Date();
+const boardDayRef=db.ref('board/day').orderByKey().startAt(dateKeyOf(new Date(_bdNow.getFullYear(),_bdNow.getMonth()-3,1)));
+function handleBoardDay(snap){BOARD_DAY=snap.val()||{};renderAll();updateProductCounter();}
+boardDayRef.off('value',handleBoardDay);
+boardDayRef.on('value',handleBoardDay);
+function boardNum(dk,lkey,f){
+  const v=((BOARD_DAY[dk]||{})[lkey]||{})[f];
+  if(v==null||v==='')return null;
+  const n=parseFloat(String(v).replace(/\s/g,'').replace(',','.'));
+  return isNaN(n)?null:n;
+}
+/* Dagens tall for en linje: innskrevet på tavla hvis det finnes, ellers tellingen */
+function countFor(lkey,dk){const o=boardNum(dk,lkey,'faktisk');return o!=null?o:((PROD_ALL[dk]||{})[lkey]||0);}
+
 // ── PRODUKT-PER-TIME-LOGGER (stempler aktivt produkt; krever at dashbordet står på) ──
 let _phStamp={};
 function stampProductHour(){
@@ -1033,7 +1053,7 @@ function lineProduct(line){
   if(!p)p=prods.find(x=>x.teknKapasitet>0&&x.stkPerDpack>0);
   return p||null;
 }
-function eskerFor(line,dateKey){const d=PROD_ALL[dateKey];return d?(d[lk(line)]||0):0;}
+function eskerFor(line,dateKey){return countFor(lk(line),dateKey);}
 /* Produktet som kjører på linja akkurat nå — lagres på hver hendelse, så nedetid
    kan summeres per produkt i ettertid (rapporter.html). */
 function evtProductNow(line){return ACTIVE_PROD[lk(line)]||'';}
@@ -1773,7 +1793,8 @@ function updateProductCounter(){
 
   // Get esker count from Firebase production node
   db.ref('production/'+dateStr+'/'+lk+'/count').once('value').then(snap=>{
-    const dpack=snap.exists()?snap.val():0;  // PLS teller én per dpack
+    const ovr=boardNum(dateStr,lk,'faktisk');              // innskrevet på tavla vinner
+    const dpack=ovr!=null?ovr:(snap.exists()?snap.val():0);  // PLS teller én per dpack
     dpackEl.textContent=dpack;
 
     // Esker = dpack × esker per dpack (fysiske esker)
@@ -1893,6 +1914,15 @@ function renderProdView(){
         });
       });
     }
+
+    // Tall skrevet inn på tavla erstatter tellingen for den dagen (samme regel som på tavla)
+    Object.keys(BOARD_DAY).forEach(date=>{
+      Object.keys(BOARD_DAY[date]||{}).forEach(k=>{
+        const o=boardNum(date,k,'faktisk'); if(o==null)return;
+        const a=(prodData[k]=prodData[k]||[]), e=a.find(x=>x.date===date);
+        if(e)e.count=o; else a.push({date,count:o});
+      });
+    });
 
     // Build totals per line
     const lineTotals={};
@@ -2100,14 +2130,18 @@ function renderPlanVsActual(){
   let imp=null;
   const rows=lines.map(line=>{
     const key=lk(line);
-    const raw=dayPlan[key]; if(!raw)return null;
-    const arr=(Array.isArray(raw)?raw:Object.values(raw)).filter(Boolean);
-    const mal=arr.reduce((s,r)=>s+(parseFloat(r.antall)||0),0);
+    const raw=dayPlan[key], malOvr=boardNum(dk,key,'maal');      // mål skrevet inn på tavla vinner over planen
+    if(!raw&&malOvr==null)return null;
+    const arr=raw?(Array.isArray(raw)?raw:Object.values(raw)).filter(Boolean):[];
+    const malPlan=arr.reduce((s,r)=>s+(parseFloat(r.antall)||0),0);
+    const mal=malOvr!=null?malOvr:malPlan;
     if(mal<=0)return null;
     arr.forEach(r=>{if(r.importedAt&&(!imp||r.importedAt>imp.at))imp={at:r.importedAt,by:r.importedBy||''};});
     const planTimer=arr.reduce((s,r)=>s+(parseFloat(r.timer)||0),0);
-    const faktisk=(PROD_ALL[dk]||{})[key]||0;
-    const hrs=(PROD_HOURLY[dk]||{})[key]||{};
+    const fOvr=boardNum(dk,key,'faktisk'), faktisk=countFor(key,dk);
+    /* Timetallene hører til tellingen. Er faktisk skrevet inn for hånd, stemmer de ikke med
+       summen, så tempo og «målet nådd kl.» regnes ikke da. */
+    const hrs=fOvr!=null?{}:((PROD_HOURLY[dk]||{})[key]||{});
     const pct=Math.round(faktisk/mal*100);
     const col=pct>=100?'var(--green)':pct>=66?'var(--teal)':pct>=33?'var(--amber)':'var(--red)';
     const st=[];
@@ -2129,7 +2163,7 @@ function renderPlanVsActual(){
         const done=new Date(Date.now()+minLeft*60000);
         st.push(['Tempo nå',_fmtN(pace.rate)+'/t <span class="pva-sub">('+pace.label+')</span>']);
         st.push(['Ferdig i dette tempoet','om '+_fmtDur(minLeft)+' <span class="pva-sub">· kl. '+pad(done.getHours())+':'+pad(done.getMinutes())+'</span>']);
-      }else st.push(['Tempo nå','ingen telling ennå']);
+      }else st.push(['Tempo nå',fOvr!=null?'tallet er skrevet inn på tavla':'ingen telling ennå']);
       const full=plannedMinFullDay(line,dateObj), gone=plannedMinForDate(line,dateObj), left=full-gone;
       if(full>0&&left>1){
         const need=rest/(left/60);
@@ -2157,7 +2191,7 @@ function renderPlanVsActual(){
     }).filter(Boolean).join('<br>');
     return '<div class="pva-row">'
       +'<div style="display:flex;justify-content:space-between;font-size:12px;margin-bottom:3px;gap:8px;flex-wrap:wrap"><b>'+line+'</b>'
-      +'<span style="color:var(--text2)">'+_fmtN(faktisk)+' / '+_fmtN(mal)+' dpack · <b style="color:'+col+'">'+pct+' %</b></span></div>'
+      +'<span style="color:var(--text2)">'+_fmtN(faktisk)+' / '+_fmtN(mal)+' dpack · <b style="color:'+col+'">'+pct+' %</b>'+(fOvr!=null||malOvr!=null?' <span class="pva-sub">· '+(fOvr!=null&&malOvr!=null?'tall':fOvr!=null?'faktisk':'mål')+' fra tavla</span>':'')+'</span></div>'
       +'<div style="background:var(--bg3);border-radius:6px;height:10px;overflow:hidden"><div style="height:100%;width:'+Math.min(pct,100)+'%;background:'+col+';transition:width .4s"></div></div>'
       +'<div class="pva-grid">'+st.map(x=>'<div><div class="k">'+x[0]+'</div><div class="v"'+(x[2]?' style="color:'+x[2]+'"':'')+'>'+x[1]+'</div></div>').join('')+'</div>'
       +(prods?'<div class="pva-prod">'+prods+'</div>':'')
