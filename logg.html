@@ -213,7 +213,7 @@ auth.onAuthStateChanged(async user=>{
 function startListeners(){
   db.ref('settings').on('value',s=>{SETTINGS=Object.assign({plannedStops:[]},s.val()||{});renderEvents();});
   db.ref('events').on('value',s=>{
-    EVENTS=[]; if(s.exists())s.forEach(c=>EVENTS.push(Object.assign({id:c.key},c.val())));
+    EVENTS=[]; if(s.exists())s.forEach(c=>{EVENTS.push(Object.assign({id:c.key},c.val()));});
     renderEvents();
   });
   db.ref('production').on('value',s=>{
@@ -302,6 +302,7 @@ function srcBadge(e){
   return '<span class="badge b-man">manuell</span>';
 }
 function statusBadge(e){
+  if(e.mergedInto)return '<span class="badge b-plan" title="Slått sammen med et annet stopp i behandlingsvinduet. Nedetiden ('+(e.origDuration||0)+' min) ligger på det andre stoppet.">⇄ slått sammen</span>';
   if(e.unhandled)return '<span class="badge b-un">ubehandlet</span>';
   if(isPlanned(e.cause))return '<span class="badge b-plan">planlagt</span>';
   return '<span class="badge b-ok">behandlet</span>';

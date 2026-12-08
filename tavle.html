@@ -485,7 +485,7 @@ let started=false;
 function start(){
   if(started)return;started=true;
   db.ref('settings').on('value',s=>{SETTINGS=s.val()||{};sched();});
-  db.ref('events').on('value',s=>{const a=[];if(s.exists())s.forEach(c=>{const v=c.val();if(v&&v.ts&&v.line)a.push(Object.assign({id:c.key},v));});EVENTS=a;sched();});
+  db.ref('events').on('value',s=>{const a=[];if(s.exists())s.forEach(c=>{const v=c.val();if(v&&v.ts&&v.line&&!v.mergedInto)a.push(Object.assign({id:c.key},v));});EVENTS=a;sched();});
   db.ref('production').on('value',s=>{const m={},hm={};if(s.exists())s.forEach(ds=>{m[ds.key]={};hm[ds.key]={};ds.forEach(ls=>{const v=ls.val()||{};m[ds.key][ls.key]=v.count||0;if(v.hourly)hm[ds.key][ls.key]=v.hourly;});});PROD_ALL=m;PROD_HOURLY=hm;sched();});
   db.ref('active_product').on('value',s=>{const m={},f={};if(s.exists())s.forEach(ls=>{m[ls.key]=(ls.val()&&ls.val().product)||null;f[ls.key]=ls.val()||{};});ACTIVE_PROD=m;ACTIVE_FULL=f;sched();});
   db.ref('shiftPlan').on('value',s=>{SHIFT_PLAN=s.val()||{};sched();});

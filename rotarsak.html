@@ -224,7 +224,7 @@ function start(){
   if(started)return;started=true;
   db.ref('users').on('value',s=>{USERS=arr(s.val()).filter(u=>u.name&&u.role!=='bridge').map(u=>({uid:u.id,name:u.name})).sort((a,b)=>a.name.localeCompare(b.name,'no'));sched();});
   db.ref('settings').on('value',s=>{SETTINGS=s.val()||{};sched();});
-  db.ref('events').on('value',s=>{const a=[];if(s.exists())s.forEach(c=>{const v=c.val();if(v&&v.ts&&v.line)a.push(Object.assign({id:c.key},v));});EVENTS=a.sort((x,y)=>y.ts-x.ts);sched();fromEvent();});
+  db.ref('events').on('value',s=>{const a=[];if(s.exists())s.forEach(c=>{const v=c.val();if(v&&v.ts&&v.line&&!v.mergedInto)a.push(Object.assign({id:c.key},v));});EVENTS=a.sort((x,y)=>y.ts-x.ts);sched();fromEvent();});
   if(MY_LEVEL<1)return;                                   // ingen innsyn: bare «Ny hendelse»
   db.ref('rca/reports').on('value',s=>{REPORTS=s.val()||{};sched();});
   db.ref('rca/recurring').on('value',s=>{RECUR=s.val()||{};sched();});

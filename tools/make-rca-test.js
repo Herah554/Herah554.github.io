@@ -55,7 +55,7 @@ const stub=`<script>
   function get(path){const p=path.replace(/^\\/+|\\/+$/g,'');const parts=p.split('/');let cur=DATA[parts[0]];for(let i=1;i<parts.length&&cur!=null;i++)cur=cur[parts[i]];return cur===undefined?null:cur;}
   function setp(path,val){const parts=path.replace(/^\\/+|\\/+$/g,'').split('/');let cur=DATA;for(let i=0;i<parts.length-1;i++){cur[parts[i]]=cur[parts[i]]||{};cur=cur[parts[i]];}if(val===null||val===undefined)delete cur[parts[parts.length-1]];else cur[parts[parts.length-1]]=val;}
   const subs=[];function fire(){subs.forEach(x=>x.cb(snap(x.path,get(x.path))));}
-  function snap(path,val){return {key:path.split('/').pop(),val:()=>val,exists:()=>val!=null,forEach(cb){if(val&&typeof val==='object')Object.keys(val).forEach(k=>cb(snap(path+'/'+k,val[k])));}};}
+  function snap(path,val){return {key:path.split('/').pop(),val:()=>val,exists:()=>val!=null,/* som ekte Firebase: stopper ved foerste sanne returverdi, saa snap.forEach(c=>arr.push(..)) avsloeres her */forEach(cb){return !!(val&&typeof val==='object')&&Object.keys(val).some(k=>!!cb(snap(path+'/'+k,val[k])));}};}
   function ref(path){path=path||'';const r={
     on(ev,cb){subs.push({path,cb});setTimeout(()=>cb(snap(path,get(path))),10);return cb;},off(){},
     once(){return Promise.resolve(snap(path,get(path)));},

@@ -21,6 +21,9 @@ events.e1={line:"Glacier",machine:"GMW",cause:"Mekanisk feil",duration:22,severi
 events.e2={line:"Glacier",machine:"MLPH",cause:"Elektrisk feil",duration:35,severity:"high",comment:"HMI hang",ts:t0.getTime()-D,product:"Krone-is Jordbær"};
 events.e3={line:"Glacier",machine:"",cause:"",duration:12,ts:t0.getTime()+3600000,source:"opc",unhandled:true,wholeLine:true};
 events.e4={line:"Løp 1",machine:"Fyller",cause:"Vask",duration:45,ts:t0.getTime()-2*D};
+// e6: nytt stopp 4 min etter e3 (kan slås sammen med det). e5: rest etter en sammenslåing — skal ikke lastes av noen side.
+events.e6={line:"Glacier",machine:"",cause:"",duration:8,ts:t0.getTime()+3600000+16*60000,source:"opc",unhandled:true,wholeLine:true};
+events.e5={line:"Glacier",machine:"",cause:"",duration:0,origDuration:5,mergedInto:"e2",ts:t0.getTime()-D+40*60000,source:"opc",unhandled:false,wholeLine:true};
 const shift={s1:{name:"Dag",start:"06:00",end:"14:00",bemanning:4,color:"#0d9488"}};
 const DATA={
   users:{u1:{name:"David Solbakken",email:"david@example.com",role:"master",dashboardId:"std"},u2:{name:"Operatør Ola",email:"ola@example.com",role:"linjeoperator",lines:["Glacier"]},u3:{name:"Lise Leder",email:"lise@example.com",role:"leder",lines:["Glacier"],hide:{rapporter:true}},u5:{name:"Mona Master",email:"mona@example.com",role:"master",hide:{import:true,logg:true},caseLevel:1},
@@ -51,7 +54,7 @@ const stub=`<script>
   function aerr(code){const e=new Error('Firebase: Error ('+code+').');e.code=code;return e;}
   function mkUser(email){const a=window.__auth[email];return {uid:a.uid,email,delete(){delete window.__auth[email];return Promise.resolve();}};}
   const subs=[];function fire(){subs.forEach(x=>x.cb(snap(x.path,get(x.path))));}
-  function snap(path,val){return {key:path.split('/').pop(),ref:{toString(){return path;}},val:()=>val,exists:()=>val!=null,numChildren:()=>val&&typeof val==='object'?Object.keys(val).length:0,child(k){return snap(path+'/'+k,val&&val[k]!==undefined?val[k]:null);},forEach(cb){if(val&&typeof val==='object')Object.keys(val).forEach(k=>cb(snap(path+'/'+k,val[k])));}};}
+  function snap(path,val){return {key:path.split('/').pop(),ref:{toString(){return path;}},val:()=>val,exists:()=>val!=null,numChildren:()=>val&&typeof val==='object'?Object.keys(val).length:0,child(k){return snap(path+'/'+k,val&&val[k]!==undefined?val[k]:null);},/* som ekte Firebase: stopper ved foerste sanne returverdi, saa snap.forEach(c=>arr.push(..)) avsloeres her */forEach(cb){return !!(val&&typeof val==='object')&&Object.keys(val).some(k=>!!cb(snap(path+'/'+k,val[k])));}};}
   function ref(path){path=path||'';const r={
     key:path.split('/').pop(),
     on(ev,cb){if(ev!=='value')return cb;subs.push({path,cb});setTimeout(()=>cb(snap(path,get(path))),10);return cb;},off(){},
@@ -61,7 +64,7 @@ const stub=`<script>
     update(u){if(Object.keys(u).some(k=>denied(path+'/'+k)))return Promise.reject(perm());Object.keys(u).forEach(k=>setp(path+'/'+k,u[k]));setTimeout(fire,5);return Promise.resolve();},
     remove(){setp(path,null);setTimeout(fire,5);return Promise.resolve();},
     transaction(fn){const v=fn(get(path));setp(path,v);setTimeout(fire,5);return Promise.resolve({committed:true,snapshot:snap(path,v)});},
-    push(v){const k='p'+Math.random().toString(36).slice(2,8);const c=ref(path+'/'+k);c.key=k;if(v!==undefined){setp(path+'/'+k,v);setTimeout(fire,5);}c.then=(f)=>Promise.resolve(c).then(f);c.catch=()=>c;return c;},
+    push(v){const k='p'+Math.random().toString(36).slice(2,8);const c=ref(path+'/'+k);c.key=k;if(v!==undefined){setp(path+'/'+k,v);setTimeout(fire,5);}/* løses med et vanlig objekt: Promise.resolve(c) ville kalt c.then igjen i det uendelige, så «await push()» hang */c.then=(f,r)=>Promise.resolve({key:k}).then(f,r);c.catch=()=>c;return c;},
     child(k){return ref(path+'/'+k);},
     onDisconnect(){return {set(){},remove(){},update(){}};}
   };

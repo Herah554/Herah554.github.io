@@ -216,7 +216,7 @@ function startListeners(){
   db.ref('settings').on('value',s=>{SETTINGS=s.val()||{};sched();});
   db.ref('production').on('value',s=>{const m={};if(s.exists())s.forEach(ds=>{m[ds.key]={};ds.forEach(ls=>{const v=ls.val()||{};if(v.hourly)m[ds.key][ls.key]=v.hourly;});});PROD_HOURLY=m;sched();});
   db.ref('productHourly').on('value',s=>{PRODUCT_HOURLY=s.val()||{};sched();});
-  db.ref('events').on('value',s=>{const a=[];if(s.exists())s.forEach(c=>{const v=c.val();if(v&&v.ts&&v.line)a.push(Object.assign({id:c.key},v));});EVENTS=a.sort((x,y)=>x.ts-y.ts);sched();});
+  db.ref('events').on('value',s=>{const a=[];if(s.exists())s.forEach(c=>{const v=c.val();if(v&&v.ts&&v.line&&!v.mergedInto)a.push(Object.assign({id:c.key},v));});EVENTS=a.sort((x,y)=>x.ts-y.ts);sched();});
   db.ref('shiftReports').on('value',s=>{SHIFT_REPORTS=s.val()||{};sched();});
   db.ref('active_product').on('value',s=>{ACTIVE=s.val()||{};sched();});
 }

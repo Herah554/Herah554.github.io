@@ -219,7 +219,7 @@ td:first-child{font-family:var(--mono);font-size:11px;color:var(--text3)}
 .hmodal h3{font-size:15px;font-weight:600;margin-bottom:.3rem}
 .hmodal-sub{font-size:12px;color:var(--text3);margin-bottom:1rem}
 .he-card{background:var(--bg3);border:1px solid var(--border);border-radius:var(--r);padding:.85rem 1rem;margin-bottom:.6rem}
-.he-hdr{display:flex;align-items:center;gap:8px;margin-bottom:.65rem}
+.he-hdr{display:flex;align-items:center;gap:8px;margin-bottom:.65rem;flex-wrap:wrap}
 .he-dot{width:8px;height:8px;border-radius:50%;background:var(--amber);flex-shrink:0}
 .he-title{font-size:13px;font-weight:600;color:var(--text)}
 .he-meta{font-size:10px;color:var(--text3);font-family:var(--mono);margin-left:auto}
@@ -249,6 +249,22 @@ td:first-child{font-family:var(--mono);font-size:11px;color:var(--text3)}
 .he-copy:hover{border-color:var(--accent)}
 .he-copy b{color:var(--text)}
 .he-copy small{display:block;font-size:11px;color:var(--text3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.he-merge{display:block;width:100%;text-align:left;padding:8px 10px;border:1px dashed var(--border);background:none;border-radius:var(--r);cursor:pointer;font-size:12.5px;color:var(--text2);margin-bottom:8px;font-family:inherit;line-height:1.35}
+.he-merge:hover{border-color:var(--accent);border-style:solid}
+.he-merge b{color:var(--text)}
+.he-merge small{display:block;font-size:11px;color:var(--text3)}
+.he-note{font-size:11px;color:var(--text3);margin:-.3rem 0 .55rem}
+.he-pick{display:none;align-items:center;gap:5px;font-size:11px;color:var(--text2);cursor:pointer;flex-shrink:0;padding:4px 9px 4px 7px;border:1px solid var(--border);border-radius:99px;background:var(--bg2);user-select:none}
+.he-pick input{width:16px;height:16px;margin:0;padding:0;cursor:pointer;flex-shrink:0}
+#handle-list.multi .he-pick{display:inline-flex}
+.he-card.picked{border-color:var(--green);box-shadow:0 0 0 2px rgba(22,163,74,.2)}
+.he-bulk{display:none;position:sticky;bottom:0;z-index:2;background:var(--bg2);border:1px solid var(--border);border-radius:var(--r);padding:8px 10px;margin-top:.6rem;gap:8px;align-items:center;flex-wrap:wrap;font-size:12px;color:var(--text2);box-shadow:0 -4px 12px rgba(0,0,0,.1)}
+.he-bulk.on{display:flex}
+.he-bulk .t{flex:1;min-width:170px;line-height:1.35}
+.he-bulk .t b{color:var(--text)}
+.he-bulk button{padding:8px 12px;border-radius:var(--r);cursor:pointer;font-size:12px;font-family:inherit;border:1px solid var(--border);background:var(--bg3);color:var(--text2)}
+.he-bulk button.go{background:var(--green);border-color:var(--green);color:#fff;font-weight:600}
+.he-bulk button.go:disabled{opacity:.45;cursor:default}
 .he-sum{font-size:10px;color:var(--text3);font-family:var(--mono)}
 .he-done{background:#f0fdf4;border:1px solid #bbf7d0;border-radius:var(--r);padding:6px 10px;font-size:11px;color:var(--green);text-align:center;font-weight:500}
 .toast{position:fixed;bottom:18px;right:18px;background:var(--bg2);border:1px solid #bbf7d0;color:var(--green);font-size:12px;font-weight:600;padding:8px 14px;border-radius:var(--r);opacity:0;transition:opacity .3s;pointer-events:none;box-shadow:var(--shm);z-index:300}
@@ -550,6 +566,11 @@ table,#eff-kpi-eff,#eff-kpi-nd,.klbl,.ksub{font-variant-numeric:tabular-nums;fon
     <h3>⚠️ Ubehandlede nedetider</h3>
     <div class="hmodal-sub" id="handle-sub">—</div>
     <div id="handle-list"></div>
+    <div class="he-bulk" id="handle-bulk">
+      <div class="t" id="hb-text"></div>
+      <button type="button" data-bulk="all" id="hb-all">Velg alle</button>
+      <button type="button" class="go" data-bulk="save" id="hb-save" disabled>✓ Behandle valgte likt</button>
+    </div>
     <div style="display:flex;gap:8px;margin-top:1rem">
       <button style="flex:1;padding:9px;border:1px solid var(--border);background:var(--bg3);border-radius:var(--r);cursor:pointer;font-size:13px;color:var(--text2)" onclick="closeHandleModal()">Lukk</button>
     </div>
@@ -802,7 +823,9 @@ function handleEvents(snap){
   snap.forEach(child=>{
     if(!seen.has(child.key)){
       seen.add(child.key);
-      arr.push({id:child.key,...child.val()});
+      const v=child.val();
+      if(v&&v.mergedInto)return;          // slått sammen med et annet stopp — se mergeIntoPrev
+      arr.push({id:child.key,...v});
     }
   });
   arr.sort((a,b)=>b.ts-a.ts);
@@ -2325,81 +2348,86 @@ function updateUnhandledBanner(){
   }
 }
 
-function openHandleModal(){
+/* Køen i behandlingsmodalen: ubehandlede hendelser, for operatør bare egne linjer */
+function handleQueue(){
   const unhandled=getUnhandled();
-  const isOp=isOpView();
-  const fil=isOp?unhandled.filter(e=>myProfile.lines?.includes(e.line)):unhandled;
+  return isOpView()?unhandled.filter(e=>myProfile.lines?.includes(e.line)):unhandled;
+}
+function openHandleModal(){
+  const fil=handleQueue();
   const list=document.getElementById('handle-list');
   const sub=document.getElementById('handle-sub');
   if(!list)return;
   if(sub)sub.textContent=fil.length+' hendelse'+(fil.length===1?'':'r')+' venter på behandling';
   list.innerHTML='';
+  HANDLE_EVTS={};
   if(!fil.length){list.innerHTML='<div class="he-done">✓ Alle nedetider er behandlet!</div>';
   }else{
-    HANDLE_EVTS={};
-    fil.forEach(e=>{
-      HANDLE_EVTS[e.id]=e;
-      const isOpc=e.source==='opc';
-      const lkey=(e.line||'').replace(/[\s\/]/g,'_');
-      const lineMachines=SETTINGS.machines?.[lkey]||[];
-      const win=evtWindow(e);
-      const card=document.createElement('div');
-      card.className='he-card';
-      card.id='hcard-'+e.id;
-      let html='<div class="he-hdr">'
-        +'<div class="he-dot"></div>'
-        +'<div class="he-title">'+e.line+(isOpc?' — automatisk':' — '+(e.machine||''))+'</div>'
-        +'<div class="he-meta">'+fmtSpan(e)+' — '+fmtD(e.duration)+'</div>'
-        +'</div>'
-        +'<div id="hc-copy-'+e.id+'"></div>';        // «Kopier forrige» — fylles av refreshCopyBtns()
-      // Produktet som kjørte — forhåndsvalgt fra hendelsen, ellers aktivt produkt nå
-      const lineProds=(SETTINGS.products?.[lkey]||[]).map(p=>p.name).filter(Boolean);
-      const curProd=evtProduct(e)||ACTIVE_PROD[lkey]||'';
-      html+='<div class="he-fr"><div class="he-lbl">Produkt som kjørte</div>'
-        +'<select class="he-sel" id="hc-prod-'+e.id+'">'
-        +'<option value="">— Ukjent —</option>'
-        +(curProd&&lineProds.indexOf(curProd)<0?'<option value="'+curProd.replace(/"/g,'&quot;')+'" selected>'+curProd.replace(/</g,'&lt;')+'</option>':'')
-        +lineProds.map(p=>'<option value="'+p.replace(/"/g,'&quot;')+'"'+(p===curProd?' selected':'')+'>'+p.replace(/</g,'&lt;')+'</option>').join('')
-        +'</select></div>';
-      // Maskinvelger for OPC-hendelser
-      if(isOpc&&lineMachines.length){
-        html+='<div class="he-fr"><div class="he-lbl">Hvilken maskin stoppet? (valgfritt)</div>'
-          +'<select class="he-sel" id="hc-machine-'+e.id+'">'
-          +'<option value="">— Velg maskin —</option>'
-          +lineMachines.map(m=>'<option value="'+m+'">'+m+'</option>').join('')
-          +'</select></div>';
-      }
-      // Opp-deling: én del dekker hele nedetiden til å begynne med
-      const machineForCauses=isOpc?'':(e.machine||'');
-      html+='<div class="he-fr"><div class="he-lbl">Del opp nedetiden — én årsak per del (planlagt blir lilla)</div>'
-        +'<div class="he-parts" id="hc-parts-'+e.id+'">'
-        + partRowHTML(e, win.fromHM, win.toHM, machineForCauses)
-        +'</div>'
-        +'<button class="he-addpart" onclick="addPart(\''+e.id+'\')">+ Legg til del</button>'
-        +'<div class="he-sum" id="hc-sum-'+e.id+'"></div>'
-        +'</div>';
-      // Kommentar
-      html+='<div class="he-fr"><div class="he-lbl">Kommentar</div>'
-        +'<textarea class="he-inp" id="hc-com-'+e.id+'" placeholder="Beskriv hva som skjedde...">'
-        +(isOpc?'':e.comment||'')+'</textarea></div>';
-      // Knapper
-      const skipBtn=isOp?'':'<button class="he-skip" onclick="skipHandle(\''+e.id+'\')">Hopp over</button>';
-      const saveBtn='<button class="he-save" onclick="saveHandle(\''+e.id+'\')">✓ Behandle og lagre</button>';
-      html+='<div class="he-btns">'+skipBtn+saveBtn+'</div>';
-      card.innerHTML=html;
-      list.appendChild(card);
-      if(isOpc&&lineMachines.length){
-        const msel=document.getElementById('hc-machine-'+e.id);
-        if(msel)msel.addEventListener('change',()=>onHandleMachine(e.id,e.line));
-      }
-      refreshSum(e.id);
-    });
-    refreshCopyBtns();
+    fil.forEach(e=>{HANDLE_EVTS[e.id]=e;list.appendChild(buildHandleCard(e));refreshSum(e.id);});
     // Første kort i fokus: markert ramme og markøren i første valg
     const first=list.querySelector('.he-card');
     if(first){first.classList.add('focus');const sel=first.querySelector('select');if(sel)setTimeout(()=>sel.focus(),50);}
   }
+  refreshHandleExtras();
   document.getElementById('handle-modal').classList.add('on');
+}
+/* Ett kort. Egen funksjon fordi et kort må kunne tegnes på nytt alene når et annet stopp
+   slås sammen med det (mergeIntoPrev). Kortet er ikke i DOM ennå når det returneres. */
+function buildHandleCard(e){
+  const isOp=isOpView(), isOpc=e.source==='opc';
+  const lkey=(e.line||'').replace(/[\s\/]/g,'_');
+  const lineMachines=SETTINGS.machines?.[lkey]||[];
+  const win=evtWindow(e);
+  const card=document.createElement('div');
+  card.className='he-card';
+  card.id='hcard-'+e.id;
+  let html='<div class="he-hdr">'
+    +'<label class="he-pick" title="Hak av flere stopp med samme årsak og lagre dem samlet"><input type="checkbox" data-pick="'+e.id+'">Velg</label>'
+    +'<div class="he-dot"></div>'
+    +'<div class="he-title">'+e.line+(isOpc?' — automatisk':' — '+(e.machine||''))+'</div>'
+    +'<div class="he-meta">'+fmtSpan(e)+' — '+fmtD(e.duration)+'</div>'
+    +'</div>'
+    +(Array.isArray(e.merged)&&e.merged.length>1?'<div class="he-note">⇄ '+e.merged.length+' stopp slått sammen — '+e.merged.map(x=>(x.duration||0)+' min').join(' + ')+'</div>':'')
+    +'<div id="hc-copy-'+e.id+'"></div>'        // «Kopier forrige» — fylles av refreshCopyBtns()
+    +'<div id="hc-merge-'+e.id+'"></div>';      // «Slå sammen med forrige» — fylles av refreshMergeBtns()
+  // Produktet som kjørte — forhåndsvalgt fra hendelsen, ellers aktivt produkt nå
+  const lineProds=(SETTINGS.products?.[lkey]||[]).map(p=>p.name).filter(Boolean);
+  const curProd=evtProduct(e)||ACTIVE_PROD[lkey]||'';
+  html+='<div class="he-fr"><div class="he-lbl">Produkt som kjørte</div>'
+    +'<select class="he-sel" id="hc-prod-'+e.id+'">'
+    +'<option value="">— Ukjent —</option>'
+    +(curProd&&lineProds.indexOf(curProd)<0?'<option value="'+curProd.replace(/"/g,'&quot;')+'" selected>'+curProd.replace(/</g,'&lt;')+'</option>':'')
+    +lineProds.map(p=>'<option value="'+p.replace(/"/g,'&quot;')+'"'+(p===curProd?' selected':'')+'>'+p.replace(/</g,'&lt;')+'</option>').join('')
+    +'</select></div>';
+  // Maskinvelger for OPC-hendelser
+  if(isOpc&&lineMachines.length){
+    html+='<div class="he-fr"><div class="he-lbl">Hvilken maskin stoppet? (valgfritt)</div>'
+      +'<select class="he-sel" data-msel id="hc-machine-'+e.id+'">'
+      +'<option value="">— Velg maskin —</option>'
+      +lineMachines.map(m=>'<option value="'+m+'">'+m+'</option>').join('')
+      +'</select></div>';
+  }
+  // Opp-deling: én del dekker hele nedetiden til å begynne med
+  const machineForCauses=isOpc?'':(e.machine||'');
+  html+='<div class="he-fr"><div class="he-lbl">Del opp nedetiden — én årsak per del (planlagt blir lilla)</div>'
+    +'<div class="he-parts" id="hc-parts-'+e.id+'">'
+    + partRowHTML(e, win.fromHM, win.toHM, machineForCauses)
+    +'</div>'
+    +'<button class="he-addpart" onclick="addPart(\''+e.id+'\')">+ Legg til del</button>'
+    +'<div class="he-sum" id="hc-sum-'+e.id+'"></div>'
+    +'</div>';
+  // Kommentar
+  html+='<div class="he-fr"><div class="he-lbl">Kommentar</div>'
+    +'<textarea class="he-inp" id="hc-com-'+e.id+'" placeholder="Beskriv hva som skjedde...">'
+    +(isOpc?'':e.comment||'')+'</textarea></div>';
+  // Knapper
+  const skipBtn=isOp?'':'<button class="he-skip" onclick="skipHandle(\''+e.id+'\')">Hopp over</button>';
+  const saveBtn='<button class="he-save" onclick="saveHandle(\''+e.id+'\')">✓ Behandle og lagre</button>';
+  html+='<div class="he-btns">'+skipBtn+saveBtn+'</div>';
+  card.innerHTML=html;
+  const msel=card.querySelector('select[data-msel]');
+  if(msel)msel.addEventListener('change',()=>onHandleMachine(e.id,e.line));
+  return card;
 }
 
 // ── OPP-DELING AV NEDETID ──
@@ -2501,21 +2529,185 @@ function _ensureOpt(sel,val,label){
   if(![...sel.options].some(o=>o.value===val)){const o=document.createElement('option');o.value=val;o.textContent=label||val;sel.appendChild(o);}
   sel.value=val;
 }
+/* Hva som står i et kort akkurat nå (årsaken = første del som har en) */
+function cardFill(id){
+  const e=HANDLE_EVTS[id]||{};
+  const msel=document.getElementById('hc-machine-'+id), cont=document.getElementById('hc-parts-'+id);
+  const cs=cont?[...cont.querySelectorAll('.he-pt-cause')].map(s=>s.value).filter(Boolean):[];
+  return {machine:msel?msel.value:'', cause:cs[0]||'', comment:(document.getElementById('hc-com-'+id)?.value||'').trim()};
+}
+/* Fyll et kort med maskin, årsak og kommentar. onlyEmpty: rør ikke det som alt er valgt.
+   En kommentar som alt er skrevet, overskrives aldri. */
+function applyFill(id,p,onlyEmpty){
+  const e=HANDLE_EVTS[id]; if(!e||!p)return;
+  const msel=document.getElementById('hc-machine-'+id);
+  if(msel&&p.machine&&!(onlyEmpty&&msel.value)){_ensureOpt(msel,p.machine);onHandleMachine(id,e.line);}   // årsakslista følger maskinen
+  if(p.cause){
+    const cont=document.getElementById('hc-parts-'+id);
+    const sels=cont?[...cont.querySelectorAll('.he-pt-cause')]:[];
+    let targets=sels.filter(s=>!s.value); if(!targets.length&&!onlyEmpty)targets=sels.slice(0,1);   // tomme deler, ellers den første
+    targets.forEach(s=>{_ensureOpt(s,p.cause,p.cause+(isPlanned(p.cause)?' (planlagt)':''));togglePlanned(s);});
+  }
+  const com=document.getElementById('hc-com-'+id);
+  if(com&&!com.value.trim()&&p.comment)com.value=p.comment;
+}
 function copyPrev(id){
   const e=HANDLE_EVTS[id]; if(!e)return;
   const p=prevFilled(e); if(!p)return;
-  const msel=document.getElementById('hc-machine-'+id);
-  if(msel&&p.machine){_ensureOpt(msel,p.machine);onHandleMachine(id,e.line);}   // årsakslista følger maskinen
-  const cont=document.getElementById('hc-parts-'+id);
-  const sels=cont?[...cont.querySelectorAll('.he-pt-cause')]:[];
-  let targets=sels.filter(s=>!s.value); if(!targets.length)targets=sels.slice(0,1);   // tomme deler, ellers den første
-  targets.forEach(s=>{_ensureOpt(s,p.cause,p.cause+(isPlanned(p.cause)?' (planlagt)':''));togglePlanned(s);});
-  const com=document.getElementById('hc-com-'+id);
-  if(com&&!com.value.trim())com.value=p.comment;       // skriv aldri over noe som alt er skrevet
+  applyFill(id,p,false);
   showToast('Kopiert fra forrige — se over og trykk «Behandle og lagre»');
 }
-document.getElementById('handle-list').addEventListener('click',ev=>{
-  const b=ev.target.closest&&ev.target.closest('[data-copy]'); if(b)copyPrev(b.dataset.copy);
+
+// ── BEHANDLE FLERE LIKT ──
+/* Ligger det flere stopp i køen med samme årsak: hak av dem, fyll ut ETT, og lagre alle samlet.
+   Malen er det første avhukede kortet på linja som har en årsak. De andre får maskin, årsak og
+   kommentar derfra — men bare der de selv står tomme, og hvert stopp beholder sitt eget
+   klokkeslett, sin varighet og sitt produkt. Maskiner og årsaker er per linje, så malen gjelder
+   bare kort på samme linje; er flere linjer haket av, trengs ett utfylt kort per linje. */
+function pickedIds(){return [...document.querySelectorAll('#handle-list input[data-pick]:checked')].map(c=>c.dataset.pick).filter(id=>HANDLE_EVTS[id]);}
+function refreshBulk(){
+  const list=document.getElementById('handle-list'), bar=document.getElementById('handle-bulk'); if(!list||!bar)return;
+  const open=Object.keys(HANDLE_EVTS).length, ids=pickedIds();
+  list.classList.toggle('multi',open>1);
+  bar.classList.toggle('on',open>1);
+  list.querySelectorAll('.he-card').forEach(c=>{const cb=c.querySelector('input[data-pick]');c.classList.toggle('picked',!!(cb&&cb.checked&&open>1));});
+  document.getElementById('hb-text').innerHTML=ids.length>=2
+    ?'<b>'+ids.length+' valgt.</b> Fyll ut ett av dem — de andre får samme maskin, årsak og kommentar.'
+    :'<b>Flere like stopp?</b> Hak av dem, fyll ut ett, og lagre alle samlet.';
+  const sb=document.getElementById('hb-save');
+  sb.disabled=ids.length<2;
+  sb.textContent=ids.length>=2?'✓ Behandle '+ids.length+' valgte likt':'✓ Behandle valgte likt';
+  document.getElementById('hb-all').textContent=(ids.length&&ids.length===open)?'Fjern valg':'Velg alle';
+}
+function pickAll(){
+  const cbs=[...document.querySelectorAll('#handle-list input[data-pick]')].filter(c=>HANDLE_EVTS[c.dataset.pick]);
+  const all=cbs.length>0&&cbs.every(c=>c.checked);
+  cbs.forEach(c=>{c.checked=!all;});
+  refreshBulk();
+}
+let _bulkBusy=false;
+async function bulkSave(){
+  if(_bulkBusy)return;
+  const ids=pickedIds(); if(ids.length<2)return;
+  const byLine={};
+  ids.forEach(id=>{const l=HANDLE_EVTS[id].line;(byLine[l]=byLine[l]||[]).push(id);});
+  const lines=Object.keys(byLine), noTpl=lines.filter(l=>!byLine[l].some(id=>cardFill(id).cause));
+  if(noTpl.length===lines.length){showToast('Velg årsak på ett av de valgte kortene først',true);return;}
+  _bulkBusy=true;
+  let ok=0,left=0;
+  try{
+    for(const line of lines){
+      const tplId=byLine[line].find(id=>cardFill(id).cause);
+      if(!tplId){left+=byLine[line].length;continue;}
+      const tpl=cardFill(tplId);
+      for(const id of byLine[line]){
+        if(id!==tplId)applyFill(id,tpl,true);
+        if(await saveHandle(id,true))ok++;else left++;
+      }
+    }
+  }finally{_bulkBusy=false;}
+  refreshHandleExtras();
+  showToast(ok+' stopp behandlet likt'+(left?' — '+left+' står igjen'+(noTpl.length?' (fyll ut ett kort per linje)':''):''),ok===0);
+}
+
+// ── SLÅ SAMMEN SMÅSTOPP ──
+/* Stopper linja igjen noen minutter etter at den startet, er det som regel samme feil. «Slå
+   sammen med forrige» gjør de to til ÉN hendelse: den første får summen av nedetiden (driften
+   mellom telles ikke som nedetid), og `merged[]` husker de opprinnelige stoppene.
+   Operatører har ikke lov til å slette hendelser (reglene), så den andre SLETTES IKKE: den får
+   `mergedInto`, `duration:0` og `origDuration`, og alle sider hopper over hendelser med
+   `mergedInto` når de laster `events/` (index, rapporter, produkter, tavle, rotarsak; logg viser
+   dem merket). Varigheten er 0 så en leser som ikke kjenner feltet aldri teller nedetiden dobbelt.
+   `endTs` = når det siste stoppet faktisk sluttet, så neste stopp i en rekke måles mot riktig
+   klokkeslett (ts + sum ligger før det, fordi driften mellom ikke er med). */
+const MERGE_GAP_MIN=10;
+function evtEnd(x){return x.endTs||((x.ts||0)+(x.duration||0)*60000);}
+function prevStop(e){
+  let best=null;
+  EVENTS.forEach(x=>{
+    if(x.id===e.id||x.line!==e.line||x.mergedInto||!(x.duration>0))return;
+    if(x.ts>=e.ts||evtEnd(x)>e.ts+60000)return;            // må ha sluttet før dette startet
+    if(!best||evtEnd(x)>evtEnd(best))best=x;
+  });
+  if(!best)return null;
+  const gap=Math.max(0,Math.round((e.ts-evtEnd(best))/60000));
+  return gap<=MERGE_GAP_MIN?{evt:best,gap}:null;
+}
+function refreshMergeBtns(){
+  Object.keys(HANDLE_EVTS).forEach(id=>{
+    const slot=document.getElementById('hc-merge-'+id); if(!slot)return;
+    const m=prevStop(HANDLE_EVTS[id]);
+    if(!m){slot.innerHTML='';return;}
+    const a=m.evt;
+    slot.innerHTML='<button type="button" class="he-merge" data-merge="'+id+'" title="Gjør de to stoppene til én hendelse. Nedetiden legges sammen; driften mellom telles ikke.">'
+      +'⇄ Slå sammen med forrige stopp: <b>'+fmtSpan(a)+' · '+fmtD(a.duration)+'</b>'
+      +'<small>'+(m.gap<1?'under 1 min':m.gap+' min')+' drift mellom · '
+      +(a.unhandled?'ikke behandlet ennå':_escT((a.machine?a.machine+' · ':'')+(a.cause||'uten årsak')))+'</small></button>';
+  });
+}
+async function mergeIntoPrev(id){
+  const e=HANDLE_EVTS[id]; if(!e)return;
+  const m=prevStop(e); if(!m){refreshMergeBtns();return;}
+  const a=m.evt, dA=a.duration||0, dE=e.duration||0, sum=dA+dE, mine=cardFill(id);
+  if(!confirm('Slå sammen de to stoppene på '+e.line+'?\n\n'
+    +fmtSpan(a)+' ('+dA+' min) + '+fmtSpan(e)+' ('+dE+' min) blir én hendelse på '+sum+' min.'
+    +(a.unhandled?'':'\nDen beholder maskin og årsak fra forrige stopp: '+((a.machine?a.machine+' · ':'')+(a.cause||'—'))+'.')
+    +'\n\nKan ikke angres her.'))return;
+  const part=x=>({id:x.id,ts:x.ts,duration:x.duration||0});
+  const parts=x=>(Array.isArray(x.merged)&&x.merged.length?x.merged:[part(x)]);
+  const merged=parts(a).concat(parts(e)), end=evtEnd(e), now=Date.now(), by=myProfile?.name||'ukjent';
+  const u={};
+  u['events/'+a.id+'/duration']=sum;
+  u['events/'+a.id+'/endTs']=end;
+  u['events/'+a.id+'/merged']=merged;
+  u['events/'+e.id+'/mergedInto']=a.id;
+  u['events/'+e.id+'/origDuration']=dE;
+  u['events/'+e.id+'/duration']=0;
+  u['events/'+e.id+'/unhandled']=false;
+  u['events/'+e.id+'/mergedAt']=now;
+  u['events/'+e.id+'/mergedBy']=by;
+  try{await db.ref().update(u);}
+  catch(err){console.error('mergeIntoPrev',err);showToast('Kunne ikke slå sammen — prøv igjen',true);return;}
+  // Lokalt med en gang, så knappene under stemmer før lytteren har svart
+  a.duration=sum;a.endTs=end;a.merged=merged;
+  EVENTS=EVENTS.filter(x=>x.id!==e.id);
+  delete HANDLE_EVTS[id];
+  const card=document.getElementById('hcard-'+id);
+  if(card){card.classList.remove('picked','focus');card.innerHTML='<div class="he-done">✓ Slått sammen med forrige stopp — nå '+fmtD(sum)+'</div>';}
+  if(HANDLE_EVTS[a.id]){
+    // Forrige stopp ligger også i køen: tegn kortet på nytt med ny varighet, behold det som er fylt inn
+    const old=document.getElementById('hcard-'+a.id);
+    const keep=cardFill(a.id), prod=document.getElementById('hc-prod-'+a.id)?.value;
+    const wasPicked=!!(old&&old.querySelector('input[data-pick]:checked'));
+    Object.assign(HANDLE_EVTS[a.id],{duration:sum,endTs:end,merged});
+    if(old){
+      const neu=buildHandleCard(HANDLE_EVTS[a.id]);
+      old.replaceWith(neu);refreshSum(a.id);
+      applyFill(a.id,keep,false);
+      applyFill(a.id,mine,true);          // det som var fylt inn på kortet som forsvant, følger med der forrige står tomt
+      const ps=document.getElementById('hc-prod-'+a.id);if(ps&&prod!=null)ps.value=prod;
+      const cb=neu.querySelector('input[data-pick]');if(cb)cb.checked=wasPicked;
+    }
+  }
+  refreshHandleExtras();
+  showToast('Stoppene er slått sammen — '+fmtD(sum));
+}
+
+/* Alt i modalen som avhenger av de andre kortene: kopier-knapper, slå sammen-knapper, samlelinja og telleren */
+function refreshHandleExtras(){
+  refreshCopyBtns();refreshMergeBtns();refreshBulk();
+  const sub=document.getElementById('handle-sub'), n=Object.keys(HANDLE_EVTS).length;
+  if(sub&&document.getElementById('handle-modal').classList.contains('on'))sub.textContent=n?n+' gjenstår':'Alle er behandlet';
+}
+document.getElementById('handle-modal').addEventListener('click',ev=>{
+  const t=ev.target.closest&&ev.target.closest('[data-copy],[data-merge],[data-bulk]'); if(!t)return;
+  if(t.dataset.copy)copyPrev(t.dataset.copy);
+  else if(t.dataset.merge)mergeIntoPrev(t.dataset.merge);
+  else if(t.dataset.bulk==='all')pickAll();
+  else if(t.dataset.bulk==='save')bulkSave();
+});
+document.getElementById('handle-modal').addEventListener('change',ev=>{
+  if(ev.target&&ev.target.dataset&&ev.target.dataset.pick)refreshBulk();
 });
 
 function getAllCauses(line,machine){
@@ -2526,8 +2718,9 @@ function getAllCauses(line,machine){
   return [...new Set([...gen,...cust,...plan])];
 }
 
-async function saveHandle(id){
-  const e=HANDLE_EVTS[id]; if(!e)return;
+/* Returnerer true når hendelsen er lagret. quiet = ingen «behandlet»-melding (samlet lagring). */
+async function saveHandle(id,quiet){
+  const e=HANDLE_EVTS[id]; if(!e)return false;
   const isOpc=e.source==='opc';
   const machEl=document.getElementById('hc-machine-'+id);
   const machine=isOpc?((machEl&&machEl.value)||e.machine||''):(e.machine||'');
@@ -2541,41 +2734,44 @@ async function saveHandle(id){
   for(const r of rows){
     const f=r.querySelector('.he-pt-from').value, t=r.querySelector('.he-pt-to').value;
     const cause=r.querySelector('.he-pt-cause').value;
-    if(!cause){showToast('Velg årsak på alle deler',true);return;}
-    if(!f||!t){showToast('Fyll inn klokkeslett på alle deler',true);return;}
+    if(!cause){showToast('Velg årsak på alle deler',true);return false;}
+    if(!f||!t){showToast('Fyll inn klokkeslett på alle deler',true);return false;}
     const fromMs=new Date(baseDate); const [fh,fm]=f.split(':').map(Number); fromMs.setHours(fh,fm,0,0);
     let toMs=new Date(baseDate); const [th,tm]=t.split(':').map(Number); toMs.setHours(th,tm,0,0);
     let fm2=fromMs.getTime(), tm2=toMs.getTime(); if(tm2<=fm2)tm2+=86400000;
     parts.push({cause, ts:fm2, duration:Math.round((tm2-fm2)/60000)});
   }
-  if(!parts.length){showToast('Ingen deler å lagre',true);return;}
-  if(parts.length===1){
-    const p=parts[0];
-    const updates={cause:p.cause, comment, duration:p.duration, ts:p.ts, product, unhandled:false, handledAt:Date.now(), handledBy:myProfile?.name||'ukjent'};
+  if(!parts.length){showToast('Ingen deler å lagre',true);return false;}
+  const stamp={unhandled:false, handledAt:Date.now(), handledBy:myProfile?.name||'ukjent'};
+  try{
+    /* Første del blir stående på den opprinnelige hendelsen; resten legges til som nye.
+       Før ble ALLE delene lagt til og originalen slettet — men operatører har ikke lov til å
+       slette hendelser (reglene), så for dem ble originalen stående ubehandlet ved siden av
+       delene, og nedetiden ble talt to ganger. */
+    const p0=parts[0];
+    const updates=Object.assign({cause:p0.cause, comment, duration:p0.duration, ts:p0.ts, product},stamp);
     if(machine)updates.machine=machine;
+    if(parts.length>1){updates.endTs=null;updates.merged=null;}      // delt opp: ikke lenger én sammenslått hendelse
     await db.ref('events/'+id).update(updates);
-  }else{
-    for(const p of parts){
-      await db.ref('events').push({
+    for(const p of parts.slice(1)){
+      await db.ref('events').push(Object.assign({
         line:e.line, machine:machine||'', cause:p.cause, duration:p.duration,
         severity:p.duration>=30?'high':'medium', comment, ts:p.ts, product,
-        wholeLine:e.wholeLine||false, source:'split', unhandled:false,
-        handledAt:Date.now(), handledBy:myProfile?.name||'ukjent'
-      });
+        wholeLine:e.wholeLine||false, source:'split'
+      },stamp));
     }
-    await db.ref('events/'+id).remove();
+  }catch(err){
+    console.error('saveHandle',err);
+    showToast('Kunne ikke lagre — prøv igjen',true);
+    return false;
   }
   delete HANDLE_EVTS[id];
   LAST_FILLED[e.line]={at:Date.now(),machine,cause:parts[0].cause,comment,by:myProfile?.name||''};
-  refreshCopyBtns();                    // neste kort på linja kan kopiere denne med en gang
   const card=document.getElementById('hcard-'+id);
-  if(card)card.innerHTML='<div class="he-done">✓ Behandlet'+(parts.length>1?' — delt i '+parts.length:'')+'</div>';
-  showToast('Nedetid behandlet');
-  setTimeout(()=>{
-    const sub=document.getElementById('handle-sub');
-    const still=getUnhandled().filter(x=>x.id!==id);
-    if(sub)sub.textContent=(still.length||0)+' gjenstår';
-  },300);
+  if(card){card.classList.remove('picked','focus');card.innerHTML='<div class="he-done">✓ Behandlet'+(parts.length>1?' — delt i '+parts.length:'')+'</div>';}
+  refreshHandleExtras();                // neste kort på linja kan kopiere denne med en gang
+  if(!quiet)showToast('Nedetid behandlet');
+  return true;
 }
 
 function skipHandle(id){
@@ -2813,8 +3009,9 @@ function eventsInRange(line,from,to){
    ikke her — de går gjennom behandlingsmodalen. */
 let EDIT_EVT=null;
 function editNoteHTML(e){
-  if(!e.editedAt)return '';
-  return '<div class="ec-edit">✎ Redigert av '+String(e.editedByName||'ukjent').replace(/</g,'&lt;')+' '+fmtT(e.editedAt)
+  const mg=Array.isArray(e.merged)&&e.merged.length>1?'<div class="ec-edit">⇄ '+e.merged.length+' stopp slått sammen ('+e.merged.map(x=>(x.duration||0)+' min').join(' + ')+')</div>':'';
+  if(!e.editedAt)return mg;
+  return mg+'<div class="ec-edit">✎ Redigert av '+String(e.editedByName||'ukjent').replace(/</g,'&lt;')+' '+fmtT(e.editedAt)
     +(e.editReason?' — '+String(e.editReason).replace(/</g,'&lt;'):'')
     +((e.edits||[]).length>1?' <span style="color:var(--text3)">('+e.edits.length+' endringer)</span>':'')+'</div>';
 }

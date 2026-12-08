@@ -530,7 +530,7 @@ db.ref('active_product').on('value',snap=>{
 db.ref('shiftReports').on('value',snap=>{SHIFT_REPORTS=snap.val()||{};scheduleRender();});
 db.ref('events').on('value',snap=>{
   EVENTS=[];
-  snap.forEach(c=>EVENTS.push({id:c.key,...c.val()}));
+  snap.forEach(c=>{const v=c.val();if(v&&!v.mergedInto)EVENTS.push({id:c.key,...v});});   // mergedInto = slått sammen med et annet stopp (index.html mergeIntoPrev)
   EVENTS.sort((a,b)=>a.ts-b.ts);
   initYearSelects();
   if(!FILTERS_READY){restoreFilters();FILTERS_READY=true;}
