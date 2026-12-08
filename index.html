@@ -245,6 +245,10 @@ td:first-child{font-family:var(--mono);font-size:11px;color:var(--text3)}
 .he-pt-del:hover{color:var(--red)}
 .he-addpart{width:100%;padding:6px;border:1px dashed var(--border);background:none;border-radius:var(--r);cursor:pointer;font-size:12px;color:var(--text2);margin-bottom:6px}
 .he-addpart:hover{border-color:var(--accent);color:var(--accent)}
+.he-copy{display:block;width:100%;text-align:left;padding:8px 10px;border:1px solid var(--border);background:var(--bg2);border-radius:var(--r);cursor:pointer;font-size:12.5px;color:var(--text2);margin-bottom:8px;font-family:inherit;line-height:1.35}
+.he-copy:hover{border-color:var(--accent)}
+.he-copy b{color:var(--text)}
+.he-copy small{display:block;font-size:11px;color:var(--text3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .he-sum{font-size:10px;color:var(--text3);font-family:var(--mono)}
 .he-done{background:#f0fdf4;border:1px solid #bbf7d0;border-radius:var(--r);padding:6px 10px;font-size:11px;color:var(--green);text-align:center;font-weight:500}
 .toast{position:fixed;bottom:18px;right:18px;background:var(--bg2);border:1px solid #bbf7d0;color:var(--green);font-size:12px;font-weight:600;padding:8px 14px;border-radius:var(--r);opacity:0;transition:opacity .3s;pointer-events:none;box-shadow:var(--shm);z-index:300}
@@ -2346,7 +2350,8 @@ function openHandleModal(){
         +'<div class="he-dot"></div>'
         +'<div class="he-title">'+e.line+(isOpc?' — automatisk':' — '+(e.machine||''))+'</div>'
         +'<div class="he-meta">'+fmtSpan(e)+' — '+fmtD(e.duration)+'</div>'
-        +'</div>';
+        +'</div>'
+        +'<div id="hc-copy-'+e.id+'"></div>';        // «Kopier forrige» — fylles av refreshCopyBtns()
       // Produktet som kjørte — forhåndsvalgt fra hendelsen, ellers aktivt produkt nå
       const lineProds=(SETTINGS.products?.[lkey]||[]).map(p=>p.name).filter(Boolean);
       const curProd=evtProduct(e)||ACTIVE_PROD[lkey]||'';
@@ -2389,6 +2394,7 @@ function openHandleModal(){
       }
       refreshSum(e.id);
     });
+    refreshCopyBtns();
     // Første kort i fokus: markert ramme og markøren i første valg
     const first=list.querySelector('.he-card');
     if(first){first.classList.add('focus');const sel=first.querySelector('select');if(sel)setTimeout(()=>sel.focus(),50);}
@@ -2465,6 +2471,53 @@ function onHandleMachine(eventId, line){
   });
 }
 
+// ── KOPIER FORRIGE UTFYLLING ──
+/* Samme stopp kommer ofte flere ganger på rad. «Kopier forrige» henter maskin, årsak og
+   kommentar fra den sist utfylte hendelsen på samme linje — behandlet her eller registrert for
+   hånd. Produktet kopieres ikke: det står allerede som det som kjørte da stoppet kom.
+   Ingenting lagres før «Behandle og lagre», så alt kan rettes etter kopieringen. */
+const LAST_FILLED={};      // linje → siste utfylling i denne økta (før events-lytteren har svart)
+function prevFilled(e){
+  let best=LAST_FILLED[e.line]||null;
+  EVENTS.forEach(x=>{
+    if(x.id===e.id||x.line!==e.line||x.unhandled===true||!x.cause)return;
+    const at=x.handledAt||x.ts||0;
+    if(!best||at>best.at)best={at,machine:x.machine||'',cause:x.cause,comment:x.comment||'',by:x.handledBy||''};
+  });
+  return best;
+}
+function refreshCopyBtns(){
+  Object.keys(HANDLE_EVTS).forEach(id=>{
+    const slot=document.getElementById('hc-copy-'+id); if(!slot)return;
+    const e=HANDLE_EVTS[id], p=prevFilled(e);
+    if(!p){slot.innerHTML='';return;}
+    const withMachine=e.source==='opc'&&p.machine;
+    slot.innerHTML='<button type="button" class="he-copy" data-copy="'+id+'" title="Fyller inn maskin, årsak og kommentar fra forrige utfylling på linja. Du kan endre før du lagrer.">'
+      +'⧉ Kopier forrige: <b>'+_escT((withMachine?p.machine+' · ':'')+p.cause)+'</b>'
+      +'<small>'+(p.comment?'«'+_escT(p.comment)+'» · ':'')+'utfylt '+fmtT(p.at)+(p.by?' av '+_escT(p.by):'')+'</small></button>';
+  });
+}
+function _ensureOpt(sel,val,label){
+  if(![...sel.options].some(o=>o.value===val)){const o=document.createElement('option');o.value=val;o.textContent=label||val;sel.appendChild(o);}
+  sel.value=val;
+}
+function copyPrev(id){
+  const e=HANDLE_EVTS[id]; if(!e)return;
+  const p=prevFilled(e); if(!p)return;
+  const msel=document.getElementById('hc-machine-'+id);
+  if(msel&&p.machine){_ensureOpt(msel,p.machine);onHandleMachine(id,e.line);}   // årsakslista følger maskinen
+  const cont=document.getElementById('hc-parts-'+id);
+  const sels=cont?[...cont.querySelectorAll('.he-pt-cause')]:[];
+  let targets=sels.filter(s=>!s.value); if(!targets.length)targets=sels.slice(0,1);   // tomme deler, ellers den første
+  targets.forEach(s=>{_ensureOpt(s,p.cause,p.cause+(isPlanned(p.cause)?' (planlagt)':''));togglePlanned(s);});
+  const com=document.getElementById('hc-com-'+id);
+  if(com&&!com.value.trim())com.value=p.comment;       // skriv aldri over noe som alt er skrevet
+  showToast('Kopiert fra forrige — se over og trykk «Behandle og lagre»');
+}
+document.getElementById('handle-list').addEventListener('click',ev=>{
+  const b=ev.target.closest&&ev.target.closest('[data-copy]'); if(b)copyPrev(b.dataset.copy);
+});
+
 function getAllCauses(line,machine){
   const lk2=s=>(s||'').replace(/[\s\/]/g,'_');
   const gen=(SETTINGS.generalCauses||[]);
@@ -2513,6 +2566,8 @@ async function saveHandle(id){
     await db.ref('events/'+id).remove();
   }
   delete HANDLE_EVTS[id];
+  LAST_FILLED[e.line]={at:Date.now(),machine,cause:parts[0].cause,comment,by:myProfile?.name||''};
+  refreshCopyBtns();                    // neste kort på linja kan kopiere denne med en gang
   const card=document.getElementById('hcard-'+id);
   if(card)card.innerHTML='<div class="he-done">✓ Behandlet'+(parts.length>1?' — delt i '+parts.length:'')+'</div>';
   showToast('Nedetid behandlet');
